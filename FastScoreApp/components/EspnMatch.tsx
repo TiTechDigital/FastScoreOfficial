@@ -92,6 +92,11 @@ const FAKE_SEC = { name: '', country: '', mono: '', color: '#8C99AC', rank: 999,
 const navIdOf = (m: { nav?: Nav }): string =>
   (m.nav && m.nav.type === 'match' ? String(m.nav.id) : '');
 
+// Is this table row one of the two clubs on screen? Both the highlight and the
+// is-this-even-the-right-league test are built on it.
+const mineName = (row: string, home: string, away: string) =>
+  matchScore(row, home) >= 60 || matchScore(row, away) >= 60;
+
 // Are these the same fixtures, regardless of what the scores on them say?
 const sameFixtures = (a: Sec['matches'], b: Sec['matches']) =>
   a.length === b.length && a.every((m, i) => navIdOf(m) === navIdOf(b[i]));
@@ -343,8 +348,13 @@ export default function EspnMatch({ id }: { id: string }) {
   useEffect(() => {
     if (!wantFmbTable) { setFmbTableRows([]); return; }
     let on = true;
+    const kickoff = v!.kickoff ? new Date(v!.kickoff) : null;
+    const teams = { home: v!.home.name, away: v!.away.name };
     (fmbId ? fmbTable(fmbId) : Promise.resolve([] as TableRowVM[]))
-      .then((rows) => (rows.length ? rows : fmbTableByName(v!.leagueName, v!.leagueCountry)))
+      // Three keys, best first: this fixture's FotMob id, the id its clubs and
+      // kick-off resolve to, and only then the competition's name.
+      .then((rows) => (rows.length ? rows : fmbTableForFixture(teams.home, teams.away, kickoff)))
+      .then((rows) => (rows.length ? rows : fmbTableByName(v!.leagueName, v!.leagueCountry, teams)))
       .then((rows) => { if (on) setFmbTableRows(rows); })
       .catch(() => {});
     return () => { on = false; };
@@ -360,6 +370,11 @@ export default function EspnMatch({ id }: { id: string }) {
     if (!wantBzzTable) { setBzzTableRows([]); return; }
     let on = true;
     bzzTable(v!.leagueName, v!.leagueCountry)
+      // Same test the FotMob join applies to itself: a table neither club is in
+      // is another competition's, whatever the name join thought. This is a
+      // name-only join across two sources that share no id, so it is exactly the
+      // one most likely to land a division away.
+      .then((rows) => (rows.some((r) => mineName(r.name, v!.home.name, v!.away.name)) ? rows : []))
       .then((rows) => { if (on) setBzzTableRows(rows); })
       .catch(() => {});
     return () => { on = false; };
@@ -477,7 +492,7 @@ export default function EspnMatch({ id }: { id: string }) {
   // two clubs on this screen highlighted the way ESPN's rows already are.
   // Whichever of the three answered, in that order, with the two clubs on this
   // screen picked out the way ESPN's own rows already are.
-  const mine = (name: string) => matchScore(name, v.home.name) >= 60 || matchScore(name, v.away.name) >= 60;
+  const mine = (name: string) => mineName(name, v.home.name, v.away.name);
   const fallbackTable = (rows: TableRowVM[]) =>
     rows.map((r) => (r.highlight ? r : { ...r, highlight: mine(r.name) }));
   const baseTable = v.hasTable ? v.tableRows

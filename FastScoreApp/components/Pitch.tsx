@@ -1,5 +1,5 @@
-import { memo } from 'react';
-import { View, Text, Pressable, StyleSheet, Image } from 'react-native';
+import { memo, useState } from 'react';
+import { View, Text, Pressable, StyleSheet, Image, type LayoutChangeEvent } from 'react-native';
 import Svg, { Defs, Pattern, Rect, Line, Circle, Path } from 'react-native-svg';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { go, usePhotoChain } from './ui';
@@ -43,9 +43,31 @@ const PlayerName = memo(function PlayerName({ name }: { name: string }) {
   );
 });
 
+// Half the player cell, and the room the badges hanging off the disc need past
+// it. The rating chip is the widest of them: it sits at right:-16 on a 36pt disc,
+// so it reaches 34pt from the middle — inside CELL_HALF, which is what makes one
+// number the whole margin.
+const CELL_HALF = 36;
+// The disc's top edge above the anchor, and the two lines of name below it.
+const CELL_TOP = 26;
+const CELL_BOTTOM = 40;
+
+// A formation's flat percentage is placed against the pitch's edges, and a row of
+// five puts its outermost player at about 8% — which on a phone is 27pt from the
+// left, nine short of what the cell needs. The name and the rating chip were
+// hanging over the touchline, and on a 5-4-1 or a 3-5-2 that is four players a
+// side. Clamping the *anchor* keeps every cell whole while leaving the spacing
+// inside the row untouched, so a five-man line still reads as evenly spread.
+const clamp = (v: number, lo: number, hi: number) => (hi < lo ? (lo + hi) / 2 : Math.min(Math.max(v, lo), hi));
+
 // Memoised: the detail screen re-renders on every poll, and without this all 22
 // players (each with an Image and a photo-fallback hook) rebuilt every time.
-const Player = memo(function Player({ p, color }: { p: P; color: string }) {
+const Player = memo(function Player({ p, color, box }: { p: P; color: string; box: { w: number; h: number } }) {
+  // Percentages until the pitch has been measured — the first frame is then
+  // right for everything except the outermost cells, which the second frame fixes.
+  const placed = box.w > 0 && box.h > 0
+    ? { left: clamp((p.x / 100) * box.w, CELL_HALF, box.w - CELL_HALF), top: clamp((p.y / 100) * box.h, CELL_TOP, box.h - CELL_BOTTOM) }
+    : { left: `${p.x}%` as const, top: `${p.y}%` as const };
   const goals = p.goals || 0;
   const assists = p.assists || 0;
   // Photos are fetched from other providers after the lineup renders, so the
@@ -53,7 +75,7 @@ const Player = memo(function Player({ p, color }: { p: P; color: string }) {
   const face = usePhotoChain(p.photo, p.photoAlt);
   const photoOk = !!face.uri;
   return (
-    <Pressable onPress={() => go(p.nav)} style={[styles.player, { left: `${p.x}%`, top: `${p.y}%` }]}>
+    <Pressable onPress={() => go(p.nav)} style={[styles.player, placed]}>
       <View>
         <View style={[styles.numBadge, { backgroundColor: color }]}>
           <Text style={styles.numTxt}>{p.num}</Text>
@@ -105,8 +127,13 @@ const Player = memo(function Player({ p, color }: { p: P; color: string }) {
 });
 
 export default function Pitch({ home, away, homeColor, awayColor }: { home: P[]; away: P[]; homeColor: string; awayColor: string }) {
+  const [box, setBox] = useState({ w: 0, h: 0 });
+  const onLayout = (e: LayoutChangeEvent) => {
+    const { width, height } = e.nativeEvent.layout;
+    setBox((b) => (Math.abs(b.w - width) < 1 && Math.abs(b.h - height) < 1 ? b : { w: width, h: height }));
+  };
   return (
-    <View style={styles.pitch}>
+    <View style={styles.pitch} onLayout={onLayout}>
       <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
         <Defs>
           <Pattern id="grass" width={68} height={68} patternUnits="userSpaceOnUse">
@@ -125,8 +152,8 @@ export default function Pitch({ home, away, homeColor, awayColor }: { home: P[];
       <View style={[styles.sixBox, styles.sixTop]} />
       <View style={[styles.box, styles.boxBottom]} />
       <View style={[styles.sixBox, styles.sixBottom]} />
-      {home.map((p, i) => <Player key={'h' + i} p={p} color={homeColor} />)}
-      {away.map((p, i) => <Player key={'a' + i} p={p} color={awayColor} />)}
+      {home.map((p, i) => <Player key={'h' + i} p={p} color={homeColor} box={box} />)}
+      {away.map((p, i) => <Player key={'a' + i} p={p} color={awayColor} box={box} />)}
     </View>
   );
 }

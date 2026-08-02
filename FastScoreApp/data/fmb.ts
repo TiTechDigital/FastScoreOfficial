@@ -833,6 +833,24 @@ async function tableByLeagueId(leagueId: string | number, teamIds: string[] = []
   }
 }
 
+// The table for the competition a fixture is in, for a screen that holds no
+// FotMob id for it. Most of the day is Flashscore's and reaches the detail screen
+// as `fs:` — the cross-source fill resolves a FotMob id for a lot of it but not
+// all — and this is worth far more than the name join: /matchDetails names the
+// league outright, which is the difference between the Regionalliga this fixture
+// is in and the four others spelled almost the same.
+export async function fmbTableForFixture(
+  homeName: string, awayName: string, kickoff: Date | null
+): Promise<TableRowVM[]> {
+  if (!kickoff || !isFinite(kickoff.getTime())) return [];
+  try {
+    const id = await findMatch(homeName, awayName, kickoff);
+    return id ? await fmbTable(id) : [];
+  } catch {
+    return [];
+  }
+}
+
 // The table for the competition a given fixture is in. /matchDetails already
 // names the league id and both clubs, and it is the same call fmbSupplement makes
 // for the lineups, so on the detail screen this is normally a cache hit.
@@ -888,26 +906,82 @@ async function fmbLeagues(): Promise<FmbLeague[]> {
   return leagueListInflight;
 }
 
+// Is this FotMob country code the country the rest of the app is naming? Either
+// side can be the code or the spelled-out name depending on which provider the
+// screen is being fed by, so both are compared: "ENG"/"England", "DEN"/"Denmark".
+function sameCountry(ccode: string, country: string): boolean {
+  if (!ccode || !country) return false;
+  const c = country.trim().toLowerCase();
+  if (ccode.toLowerCase() === c.slice(0, 3)) return true;
+  const spelled = (CCODE[ccode] || '').toLowerCase();
+  return !!spelled && (spelled === c || spelled.startsWith(c) || c.startsWith(spelled));
+}
+
+// Providers name a competition by prefixing its country: ESPN's "Danish
+// Superliga" and "Mexican Liga BBVA MX" against FotMob's "Superligaen" and
+// "Liga MX". The adjective is a word FotMob never has, and it is enough on its
+// own to drive the name score to zero, so the first word is offered as a second
+// reading of the name rather than being assumed either way.
+const withoutLeadingWord = (s: string) => {
+  const parts = s.trim().split(/\s+/);
+  return parts.length > 1 ? parts.slice(1).join(' ') : '';
+};
+
+// Does this table belong to the fixture that asked for it? A name join alone
+// cannot tell "II Liga" from "I Liga" or one Regionalliga from the next, and it
+// answered both with the same rows — which is what put another competition's
+// standings on the Table tab. A league table the two clubs playing are not in is
+// the wrong league, whatever it is called, and that is a test the join cannot
+// argue with. 60 is the same floor the screen uses to pick its own rows out.
+const holdsTeams = (rows: TableRowVM[], teams: { home: string; away: string }) =>
+  rows.some((r) => matchScore(r.name, teams.home) >= 60) ||
+  rows.some((r) => matchScore(r.name, teams.away) >= 60);
+
 // Same table, for a fixture this app holds no FotMob id for — or one whose
 // /matchDetails carried no table pointer, which is what a cup tie does.
-export async function fmbTableByName(leagueName: string, country: string): Promise<TableRowVM[]> {
+export async function fmbTableByName(
+  leagueName: string, country: string, teams?: { home: string; away: string }
+): Promise<TableRowVM[]> {
   if (!leagueName) return [];
   const all = await fmbLeagues();
   if (!all.length) return [];
-  let best: { id: number; score: number } | null = null;
-  for (const lg of all) {
-    // Country is a tiebreaker, not a filter: FotMob writes a FIFA code and the
-    // rest of the app writes the country out, and several competitions share a
-    // name across borders ("Premier League", "Super League", "1. Division").
-    const spelled = CCODE[lg.ccode] || lg.ccode;
-    const same = !country || !spelled
-      || spelled.toLowerCase().startsWith(country.toLowerCase().slice(0, 3));
-    const s = matchScore(lg.name, leagueName) + (same ? 8 : 0);
-    if (!best || s > best.score) best = { id: lg.id, score: s };
+
+  // The country is a filter, not a tiebreaker. It was worth eight points against
+  // a name score of a hundred, which is nowhere near enough: "Danish Superliga"
+  // scores 0 against Denmark's own "Superligaen" and 51 against Colombia's
+  // "Superliga", so the Table tab was confidently showing another country's
+  // league — and, where that league's file 403s, no table at all. Whenever the
+  // catalogue has anything from the right country, nothing else is a candidate.
+  const local = country ? all.filter((l) => sameCountry(l.ccode, country)) : [];
+  const pool = local.length ? local : all;
+  const shorter = withoutLeadingWord(leagueName);
+
+  // Inside one country a weaker name hit is still usually the right competition —
+  // there are rarely more than a dozen to choose between, and the club test below
+  // catches the ones it is not. Across the whole catalogue it is chance, and a
+  // confidently wrong table is worse than no Table tab, so that path keeps the
+  // floor bzzLeagueId uses.
+  const floor = local.length ? 34 : 48;
+  const ranked = pool
+    .map((lg) => ({
+      id: lg.id,
+      score: Math.max(matchScore(lg.name, leagueName), shorter ? matchScore(lg.name, shorter) : 0),
+    }))
+    .filter((x) => x.score >= floor)
+    .sort((a, b) => b.score - a.score);
+  if (!ranked.length) return [];
+
+  // The best name is tried first and the runners-up after it, because the one
+  // thing that actually decides this is whether the clubs are in the table —
+  // "II Liga" scores just under "I Liga" against itself. Three is where it stops:
+  // past that the names are no longer close enough for the club test to be
+  // evidence rather than coincidence.
+  for (const cand of ranked.slice(0, teams ? 3 : 1)) {
+    const rows = await tableByLeagueId(cand.id);
+    if (!rows.length) continue;
+    if (!teams || holdsTeams(rows, teams)) return rows;
   }
-  // Same floor bzzLeagueId uses — below it the name hit is chance, and a
-  // confidently wrong table is worse than no Table tab.
-  return best && best.score >= 48 ? await tableByLeagueId(best.id) : [];
+  return [];
 }
 
 // A FotMob view carries the coaches its lineup already publishes, which the base
