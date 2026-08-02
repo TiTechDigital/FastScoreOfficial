@@ -1,0 +1,66 @@
+Starting project at C:\Users\eneam\Downloads\FastScore\FastScoreApp
+Starting Metro Bundler
+
+warning: Bundler cache is empty, rebuilding (this may take a minute)
+Waiting on http://localhost:8081
+
+
+1 package may need updating. Run npx expo install --check for details.
+Logs for your project will appear below.
+iOS Bundling failed 34330ms node_modules\expo-router\entry.js (1411 modules)
+Unable to resolve "expo-splash-screen" from "app\_layout.tsx"
+[0m [90m 1 |[39m [36mimport[39m { useEffect } [36mfrom[39m [32m'react'[39m[33m;[39m
+ [90m 2 |[39m [36mimport[39m { [33mStack[39m } [36mfrom[39m [32m'expo-router'[39m[33m;[39m
+[31m[1m>[22m[39m[90m 3 |[39m [36mimport[39m [33m*[39m [36mas[39m [33mSplashScreen[39m [36mfrom[39m [32m'expo-splash-screen'[39m[33m;[39m
+ [90m   |[39m                                [31m[1m^[22m[39m
+ [90m 4 |[39m [36mimport[39m { [33mStatusBar[39m } [36mfrom[39m [32m'expo-status-bar'[39m[33m;[39m
+ [90m 5 |[39m [36mimport[39m {
+ [90m 6 |[39m   useFonts[33m,[39m[0m
+
+Import stack:
+
+ app\_layout.tsx
+ | import "expo-splash-screen"
+
+ app (require.context)
+
+Error: ENOENT: no such file or directory, scandir 'C:\Users\eneam\Downloads\FastScore\FastScoreApp\assets\images'
+    at async Object.readdir (node:internal/fs/promises:952:18)
+    at async getAbsoluteAssetRecord (C:\Users\eneam\Downloads\FastScore\FastScoreApp\node_modules\metro\src\Assets.js:118:17)
+    at async getAsset (C:\Users\eneam\Downloads\FastScore\FastScoreApp\node_modules\metro\src\Assets.js:232:18)
+    at async Server._processSingleAssetRequest (C:\Users\eneam\Downloads\FastScore\FastScoreApp\node_modules\metro\src\Server.js:443:20)
+    at async Server._processRequest (C:\Users\eneam\Downloads\FastScore\FastScoreApp\node_modules\metro\src\Server.js:550:7)
+iOS Bundling failed 1362ms node_modules\expo-router\entry.js (1385 modules)
+Unable to resolve "expo-splash-screen" from "app\_layout.tsx"
+[0m [90m 1 |[39m [36mimport[39m { useEffect } [36mfrom[39m [32m'react'[39m[33m;[39m
+ [90m 2 |[39m [36mimport[39m { [33mStack[39m } [36mfrom[39m [32m'expo-router'[39m[33m;[39m
+[31m[1m>[22m[39m[90m 3 |[39m [36mimport[39m [33m*[39m [36mas[39m [33mSplashScreen[39m [36mfrom[39m [32m'expo-splash-screen'[39m[33m;[39m
+ [90m   |[39m                                [31m[1m^[22m[39m
+ [90m 4 |[39m [36mimport[39m { [33mStatusBar[39m } [36mfrom[39m [32m'expo-status-bar'[39m[33m;[39m
+ [90m 5 |[39m [36mimport[39m {
+ [90m 6 |[39m   useFonts[33m,[39m[0m
+
+Import stack:
+
+ app\_layout.tsx
+ | import "expo-splash-screen"
+
+ app (require.context)
+
+iOS Bundling failed 14582ms node_modules\expo-router\entry.js (1380 modules)
+Unable to resolve "expo-splash-screen" from "app\_layout.tsx"
+[0m [90m 1 |[39m [36mimport[39m { useEffect } [36mfrom[39m [32m'react'[39m[33m;[39m
+ [90m 2 |[39m [36mimport[39m { [33mStack[39m } [36mfrom[39m [32m'expo-router'[39m[33m;[39m
+[31m[1m>[22m[39m[90m 3 |[39m [36mimport[39m [33m*[39m [36mas[39m [33mSplashScreen[39m [36mfrom[39m [32m'expo-splash-screen'[39m[33m;[39m
+ [90m   |[39m                                [31m[1m^[22m[39m
+ [90m 4 |[39m [36mimport[39m { [33mStatusBar[39m } [36mfrom[39m [32m'expo-status-bar'[39m[33m;[39m
+ [90m 5 |[39m [36mimport[39m {
+ [90m 6 |[39m   useFonts[33m,[39m[0m
+
+Import stack:
+
+ app\_layout.tsx
+ | import "expo-splash-screen"
+
+ app (require.context)
+
