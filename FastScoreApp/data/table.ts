@@ -114,9 +114,26 @@ export function projectLive(published: TableRowVM[], live: Sec['matches']): Live
 // The in-progress matches of one competition, taken from the live union. Every
 // feed behind it is the same one the Home list already loaded, so on a warm cache
 // this costs nothing; on a cold one it is off the detail screen's critical path.
-export function liveMatchesFor(leagueName: string, country: string): Promise<Sec['matches']> {
+export function liveMatchesFor(
+  leagueName: string, country: string, teams?: { home: string; away: string }
+): Promise<Sec['matches']> {
   if (!leagueName) return Promise.resolve([]);
   return new Promise((resolve) => {
+    // Both of these exist because the emit below can fire *synchronously*, from
+    // inside daySectionsStream itself, and on a warm app it always does: the day
+    // union is cached in memory and handed straight back to a new subscriber
+    // (see cached() in data/day.ts), so the callback runs before the call that
+    // installed it has returned.
+    //
+    // That is what broke the live table everywhere. `cancel` was referenced
+    // inside the callback and assigned from the call's return value, so on the
+    // synchronous path it was read in its temporal dead zone — a ReferenceError
+    // thrown inside the promise executor, which rejected this promise instead of
+    // resolving it, on every competition, every time. The caller's .catch left
+    // the projection with an empty match list and the tab showed the published
+    // table with nothing live on it.
+    let done = false;
+    let cancel: (() => void) | null = null;
     // Every emit up to `done` was being taken, which in practice meant the first
     // one — ESPN alone. ESPN carries 144 matches a day against Flashscore's
     // 1077, so for any competition ESPN does not index the answer was reliably
@@ -124,18 +141,32 @@ export function liveMatchesFor(leagueName: string, country: string): Promise<Sec
     // nothing projected onto them. The whole union is needed, and after
     // data/warm.ts it is normally already built, so waiting for it costs
     // nothing.
-    const cancel = daySectionsStream(new Date(), (feed) => {
-      if (!feed.done) return;
+    const started = daySectionsStream(new Date(), (feed) => {
+      if (!feed.done || done) return;
+      done = true;
       const out: Sec['matches'] = [];
       // Country is a tiebreaker, not a filter: providers spell it differently
       // ("England" / "ENG") and a competition that matches on name alone is
       // still the right one when nothing else claims the name.
       const named = feed.sections.filter((s) => sameLeagueName(s.name, leagueName));
       const exact = named.filter((s) => !s.country || !country || s.country === country);
-      for (const s of (exact.length ? exact : named)) out.push(...s.matches);
-      cancel();
+      // The three providers do not agree on what a competition is called, and the
+      // detail screen carries whichever of them answered for this fixture: ESPN's
+      // "Mexican Liga BBVA MX" against the union's "Liga MX". When the name finds
+      // nothing, the fixture itself does — it is in the same section as the rest
+      // of its round, whatever that section is called.
+      const byClub = named.length ? [] : feed.sections.filter((s) =>
+        teams && s.matches.some((m) =>
+          findRow([{ name: m.homeName } as LiveTableRow], teams.home) === 0 &&
+          findRow([{ name: m.awayName } as LiveTableRow], teams.away) === 0));
+      for (const s of (exact.length ? exact : named.length ? named : byClub)) out.push(...s.matches);
+      cancel?.();
       resolve(out);
     });
+    cancel = started;
+    // The synchronous path resolved before `cancel` existed, so the subscription
+    // it never got to close is closed here instead.
+    if (done) started();
   });
 }
 

@@ -12,7 +12,7 @@
 //
 // Docs: https://sports.bzzoiro.com/docs/football/  •  schema: /api/schema/
 
-import { arrangeXI, fixText } from './espn';
+import { arrangeXI, fixText, type Sec } from './espn';
 import type { Nav } from './nav';
 import type { TimelineRow, TableRowVM } from './logic';
 
@@ -461,6 +461,10 @@ export function bzzRow(e: BzzEventRow) {
   const sched = !s.live && !DONE_STATUS.test(e.status);
   return {
     nav: { type: 'match', id: `bzz:${e.id}` } as Nav,
+    // The kick-off is what the day merge pairs rows on (data/day.ts): without it
+    // a row cannot be matched against the other sources at all, and is kept as a
+    // fixture of its own — which is how the same match ends up listed twice.
+    kickoff: String(e.event_date || ''),
     timeLabel: s.label, live: s.live,
     homeName: home, homeColor: '#5B7290', homeShort: monogram(home),
     awayName: away, awayColor: '#5B7290', awayShort: monogram(away),
@@ -485,9 +489,28 @@ export async function bzzSections(events: BzzEventRow[], exclude: Set<string>) {
     return {
       name, country: m?.country || '', mono: monogram(name), color: colorFor(name),
       nav: { type: 'none' } as Nav,
+      // Behind all three of the ranked sources. data/day.ts lifts a section to
+      // the rank its *name* earns once it recognises the competition, so this
+      // only decides where a league none of them has heard of sorts.
+      rank: 970,
       matches: byLeague[id].map(bzzRow),
     };
   }).filter((s) => s.matches.length);
+}
+
+// Bzzoiro's fixtures for a day, shaped for the Home merge. It was the one source
+// in the app whose day feed was built and never used: its ~74 competitions were
+// reachable from the detail screen and from the table join, but a league none of
+// the other three indexed simply was not on the Home list. Lowest priority of the
+// four, so it can only ever add a fixture the others did not have — see
+// mergeSources() in data/day.ts for what a losing row is still allowed to give.
+export async function bzzDaySections(day: Date): Promise<Sec[]> {
+  if (!USE_BZZ) return [];
+  try {
+    return await bzzSections(await bzzDayEvents(day), new Set()) as unknown as Sec[];
+  } catch {
+    return [];
+  }
 }
 
 // =============================================================================

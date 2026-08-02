@@ -848,29 +848,66 @@ export async function fmbTable(matchId: string | number): Promise<TableRowVM[]> 
   }
 }
 
-// Same table, for a fixture this app holds no FotMob id for. The day feed names
-// every competition it is carrying today alongside the competition id the badge
-// and the table are both keyed by, and it is already cached from the Home list.
-export async function fmbTableByName(
-  leagueName: string, country: string, day: Date = new Date()
-): Promise<TableRowVM[]> {
-  if (!leagueName) return [];
-  try {
-    const d = await fmbGet<any>(`/matches?date=${ymdCompact(day)}`, 60_000);
-    let best: { id: number | string; score: number } | null = null;
-    for (const lg of d?.leagues || []) {
-      const code = String(lg?.ccode || '').toUpperCase();
-      const same = !country || !code
-        || (CCODE[code] || code).toLowerCase().startsWith(country.toLowerCase().slice(0, 3));
-      const s = matchScore(fixText(lg?.name || ''), leagueName) + (same ? 8 : 0);
-      if (!best || s > best.score) best = { id: fmbLeagueBadgeId(lg), score: s };
+// FotMob's own catalogue of competitions: 569 of them, each with the id the
+// table and the badge are both keyed by. This is the list the name join below
+// runs against — the day feed was the obvious place to look it up and the wrong
+// one, because it only names the ~116 competitions playing today, so a fixture
+// in a league with no other match on today found nothing. Cached for the session:
+// the file is 86 KB and a league's id does not change.
+type FmbLeague = { id: number; name: string; ccode: string };
+let leagueList: FmbLeague[] | null = null;
+let leagueListInflight: Promise<FmbLeague[]> | null = null;
+
+async function fmbLeagues(): Promise<FmbLeague[]> {
+  if (leagueList) return leagueList;
+  if (leagueListInflight) return leagueListInflight;
+  leagueListInflight = (async () => {
+    try {
+      const d = await fmbGet<any>('/allLeagues', 12 * 60 * 60_000);
+      const out: FmbLeague[] = [];
+      // Three shapes in one document — `popular` is a flat list, `international`
+      // and `countries` are groups holding a `leagues` array — so this walks for
+      // anything that looks like a competition rather than encoding the layout.
+      const walk = (v: any) => {
+        if (Array.isArray(v)) { v.forEach(walk); return; }
+        if (!v || typeof v !== 'object') return;
+        if (typeof v.id === 'number' && typeof v.name === 'string') {
+          out.push({ id: v.id, name: fixText(v.name), ccode: String(v.ccode || '').toUpperCase() });
+        }
+        for (const k of Object.keys(v)) walk(v[k]);
+      };
+      walk(d);
+      leagueList = out;
+      return out;
+    } catch {
+      return [];
+    } finally {
+      leagueListInflight = null;
     }
-    // Same floor bzzLeagueId uses — below it the name hit is chance, and a
-    // confidently wrong table is worse than no Table tab.
-    return best && best.score >= 48 ? await tableByLeagueId(best.id) : [];
-  } catch {
-    return [];
+  })();
+  return leagueListInflight;
+}
+
+// Same table, for a fixture this app holds no FotMob id for — or one whose
+// /matchDetails carried no table pointer, which is what a cup tie does.
+export async function fmbTableByName(leagueName: string, country: string): Promise<TableRowVM[]> {
+  if (!leagueName) return [];
+  const all = await fmbLeagues();
+  if (!all.length) return [];
+  let best: { id: number; score: number } | null = null;
+  for (const lg of all) {
+    // Country is a tiebreaker, not a filter: FotMob writes a FIFA code and the
+    // rest of the app writes the country out, and several competitions share a
+    // name across borders ("Premier League", "Super League", "1. Division").
+    const spelled = CCODE[lg.ccode] || lg.ccode;
+    const same = !country || !spelled
+      || spelled.toLowerCase().startsWith(country.toLowerCase().slice(0, 3));
+    const s = matchScore(lg.name, leagueName) + (same ? 8 : 0);
+    if (!best || s > best.score) best = { id: lg.id, score: s };
   }
+  // Same floor bzzLeagueId uses — below it the name hit is chance, and a
+  // confidently wrong table is worse than no Table tab.
+  return best && best.score >= 48 ? await tableByLeagueId(best.id) : [];
 }
 
 // A FotMob view carries the coaches its lineup already publishes, which the base

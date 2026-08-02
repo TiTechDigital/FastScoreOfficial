@@ -21,7 +21,7 @@
 import { espnDaySections, espnLiveSections, type Sec } from './espn';
 import { fmbDaySections } from './fmb';
 import { fsDaySections, fsLiveSections } from './fs';
-import { normTeam } from './bzz';
+import { normTeam, bzzDaySections } from './bzz';
 import { leagueRank, sameLeagueName, UNRANKED } from './leagues';
 
 // Section identity moved to data/leagues.ts, which also owns the ranking that
@@ -623,6 +623,10 @@ export function daySectionsStream(day: Date, emit: (f: DayFeed) => void): () => 
     () => espnDaySections(day),
     () => fmbDaySections(day),
     () => fsDaySections(day),
+    // Fourth and last. Bzzoiro indexes competitions the other three do not, and
+    // its day feed was being built for the detail screen and never merged, so
+    // those leagues were missing from the Home list entirely.
+    () => bzzDaySections(day),
   ], e));
 }
 
@@ -639,6 +643,7 @@ export function liveSectionsStream(now: Date, emit: (f: DayFeed) => void): () =>
     () => espnLiveSections(now),
     () => Promise.all([fmbDaySections(now), fmbDaySections(y)]).then(([a, b]) => liveOnly([...a, ...b])),
     () => fsLiveSections(now),
+    () => bzzDaySections(now).then(liveOnly),
   ], e));
 }
 

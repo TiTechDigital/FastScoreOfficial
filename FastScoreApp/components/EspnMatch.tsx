@@ -291,7 +291,7 @@ export default function EspnMatch({ id }: { id: string }) {
     if (!v || !hasAnyTable) { setLiveMatches([]); return; }
     let on = true;
     const pull = () => {
-      liveMatchesFor(v.leagueName, v.leagueCountry)
+      liveMatchesFor(v.leagueName, v.leagueCountry, { home: v.home.name, away: v.away.name })
         // Replaced only when the fixture *list* changed — a kick-off, a final
         // whistle, a match added to the day. The scores on these rows are not
         // what the table reads (the watcher below owns those), and swapping the
@@ -344,7 +344,7 @@ export default function EspnMatch({ id }: { id: string }) {
     if (!wantFmbTable) { setFmbTableRows([]); return; }
     let on = true;
     (fmbId ? fmbTable(fmbId) : Promise.resolve([] as TableRowVM[]))
-      .then((rows) => (rows.length ? rows : fmbTableByName(v!.leagueName, v!.leagueCountry, v!.kickoff ? new Date(v!.kickoff) : new Date())))
+      .then((rows) => (rows.length ? rows : fmbTableByName(v!.leagueName, v!.leagueCountry)))
       .then((rows) => { if (on) setFmbTableRows(rows); })
       .catch(() => {});
     return () => { on = false; };
