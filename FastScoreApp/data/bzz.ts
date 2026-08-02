@@ -14,7 +14,7 @@
 
 import { arrangeXI, fixText } from './espn';
 import type { Nav } from './nav';
-import type { TimelineRow } from './logic';
+import type { TimelineRow, TableRowVM } from './logic';
 
 export const BZZ_BASE = 'https://sports.bzzoiro.com';
 // NOTE: same caveat as the other keys in config.ts — anything in the app bundle
@@ -265,6 +265,90 @@ export async function bzzForm(espnLeague: string): Promise<BzzForm[]> {
       if (f && r?.team_name) out.push({ team: fixText(r.team_name), form: f.slice(-5) });
     }
     return out;
+  } catch {
+    return [];
+  }
+}
+
+// --- standings for any competition, not just the mapped ones -----------------
+//
+// The Table tab used to exist only where ESPN publishes standings, which is its
+// own soccer catalogue and nothing else — every competition off that list opened
+// with no table at all. Bzzoiro carries ~74 leagues with a full table each, keyed
+// by its own ids, so the join is done on the competition *name* (and country when
+// both sides state one) rather than on an ESPN slug that may not exist.
+
+let leagueList: Promise<{ id: number; name: string; country: string }[]> | null = null;
+function bzzLeagues() {
+  if (!leagueList) {
+    leagueList = bzzGet<any>('/api/v2/leagues/?limit=200', 24 * 60 * 60_000)
+      .then((d) => (d?.results || []).map((l: any) => ({ id: l.id, name: fixText(l.name || ''), country: fixText(l.country || '') })))
+      .catch(() => []);
+  }
+  return leagueList;
+}
+
+// Which Bzzoiro league is this competition? Name first; country only breaks ties,
+// because the two sources spell it differently ("England" / "ENG") and several
+// leagues share a name across countries ("Premier League", "Super League").
+export async function bzzLeagueId(leagueName: string, country?: string): Promise<number | null> {
+  if (!leagueName) return null;
+  const all = await bzzLeagues();
+  if (!all.length) return null;
+  const sameCountry = (c: string) =>
+    !country || !c || c.toLowerCase().startsWith(country.toLowerCase().slice(0, 3));
+  let best: { id: number; score: number } | null = null;
+  for (const l of all) {
+    const s = matchScore(l.name, leagueName) + (sameCountry(l.country) ? 8 : 0);
+    if (!best || s > best.score) best = { id: l.id, score: s };
+  }
+  // Same floor the day merge uses for club names — below it the hit is chance.
+  return best && best.score >= 48 ? best.id : null;
+}
+
+// One league's table, in the shape the standings screen already renders. Field
+// names are read defensively: this endpoint is shared across sports and the row
+// keys differ between them.
+export async function bzzTable(leagueName: string, country?: string): Promise<TableRowVM[]> {
+  if (!USE_BZZ) return [];
+  const id = await bzzLeagueId(leagueName, country);
+  if (!id) return [];
+  try {
+    const d = await bzzGet<any>(`/api/v2/leagues/${id}/standings/`, 30 * 60_000);
+    const rows: any[] = d?.grouped
+      ? ([] as any[]).concat(...Object.values(d.standings || {}).map((g: any) => g?.rows || g || []))
+      : (d?.standings || []);
+    const num = (...v: any[]) => {
+      for (const x of v) { const n = parseInt(String(x), 10); if (isFinite(n)) return n; }
+      return 0;
+    };
+    return rows
+      .map((r, i) => {
+        const name = fixText(r?.team_name || r?.team?.name || r?.name || '');
+        if (!name) return null;
+        const gd = num(r?.goal_difference, r?.goals_diff, r?.gd,
+          num(r?.goals_for, r?.goals_scored) - num(r?.goals_against, r?.goals_conceded));
+        const form = String(r?.form || '').trim().slice(-5);
+        return {
+          pos: num(r?.position, r?.rank, i + 1),
+          name,
+          color: '#8C99AC',
+          played: num(r?.played, r?.matches_played, r?.games_played),
+          w: num(r?.wins, r?.won, r?.w),
+          l: num(r?.losses, r?.lost, r?.l),
+          gd: (gd > 0 ? '+' : '') + gd,
+          pts: num(r?.points, r?.pts),
+          zone: 'transparent',
+          form: form ? form.split('').map((letter) => ({
+            letter,
+            color: letter === 'W' ? '#1F9D55' : letter === 'L' ? '#E63946' : '#8C99AC',
+          })) : [],
+          highlight: false,
+          nav: { type: 'none' } as Nav,
+          logo: r?.team_logo || r?.logo || r?.team?.logo || undefined,
+        } as TableRowVM;
+      })
+      .filter(Boolean) as TableRowVM[];
   } catch {
     return [];
   }

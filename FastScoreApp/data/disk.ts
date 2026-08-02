@@ -19,9 +19,15 @@
 // showing week-old scores as though they were current.
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { primeFeed, onFeedCached, feedKey, LIVE_KEY, type DayFeed } from './day';
+import { primeFeed, onFeedCached, feedKey, LIVE_KEY, crestSnapshot, primeCrests, type DayFeed } from './day';
 
 const PREFIX = 'fs.feed.';
+// Bumped to 2: everything written under .1 learned its competition badges from
+// FotMob's day feed while that read the season-stage id rather than the
+// competition id, so most of the league URLs in a restored memo are 403s that
+// would keep drawing monograms over the fixed ones. A crest memo is rebuilt in
+// seconds, so a new key is the whole migration.
+const CREST_KEY = 'fs.crests.2';
 const VERSION = 1;
 
 // A day's fixtures are worth restoring for as long as that day is interesting.
@@ -68,6 +74,13 @@ export async function hydrate(): Promise<void> {
     }
   } catch {}
 
+  // The crest memo, restored before the first feed is merged so even the very
+  // first frame after a cold start has badges on rows whose own source has none.
+  try {
+    const raw = await AsyncStorage.getItem(CREST_KEY);
+    if (raw) primeCrests(JSON.parse(raw));
+  } catch {}
+
   // Anything from a day that has since rolled out of the window is dead weight.
   void prune(keys);
 
@@ -82,9 +95,13 @@ export async function hydrate(): Promise<void> {
       const batch = [...pending.entries()];
       pending.clear();
       const at = Date.now();
-      AsyncStorage.multiSet(
-        batch.map(([k, f]) => [PREFIX + k, JSON.stringify({ v: VERSION, at, feed: f } as Stored)])
-      ).catch(() => {});
+      const writes: [string, string][] = batch.map(([k, f]) =>
+        [PREFIX + k, JSON.stringify({ v: VERSION, at, feed: f } as Stored)]);
+      // Crests outlive the day they were seen on: a club's badge is the same
+      // next week, and a fixture whose own providers publish none draws it
+      // from here instead of a coloured monogram.
+      writes.push([CREST_KEY, JSON.stringify(crestSnapshot())]);
+      AsyncStorage.multiSet(writes).catch(() => {});
     }, WRITE_DELAY_MS);
   });
 }

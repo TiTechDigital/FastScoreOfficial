@@ -175,12 +175,15 @@ export const POTM_GOLD = '#C8901A';
 export function RatingChip({ value, bg, fontSize = 11, potm }: { value: string; bg: string; fontSize?: number; potm?: boolean }) {
   return (
     <View style={{
-      backgroundColor: potm ? POTM_GOLD : bg, borderRadius: 4, paddingHorizontal: 4, paddingVertical: 2,
-      flexDirection: 'row', alignItems: 'center', gap: 2,
+      backgroundColor: potm ? POTM_GOLD : bg, borderRadius: 4, paddingHorizontal: 3.5, paddingVertical: 1.5,
+      flexDirection: 'row', alignItems: 'center', gap: 1.5,
       shadowColor: '#0B1626', shadowOpacity: 0.25, shadowRadius: 3, shadowOffset: { width: 0, height: 1 },
-      ...(potm ? { borderWidth: 1, borderColor: '#FFE08A' } : null),
+      // The gold border used to add a whole point of width and height on top of
+      // the padding, which is what made the POTM chip read as oversized next to
+      // an ordinary rating. Hairline keeps the gold edge without the bulk.
+      ...(potm ? { borderWidth: StyleSheet.hairlineWidth, borderColor: '#FFE08A' } : null),
     }}>
-      {potm ? <Text style={{ color: '#FFE9B0', fontSize: fontSize - 1.5, lineHeight: fontSize + 1 }}>★</Text> : null}
+      {potm ? <Text style={{ color: '#FFE9B0', fontSize: fontSize - 3, lineHeight: fontSize + 1 }}>★</Text> : null}
       <Text style={{ color: '#fff', fontFamily: fonts.condBold, fontSize, lineHeight: fontSize + 1 }}>{value}</Text>
     </View>
   );

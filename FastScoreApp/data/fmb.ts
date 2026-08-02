@@ -365,6 +365,17 @@ export const fmbTeamLogo = (id: number | string) => `${FMB_TEAM}/${id}.png`;
 export const fmbLeagueLogo = (id: number | string) =>
   (id || id === 0 ? `https://images.fotmob.com/image_resources/logo/leaguelogo/${id}.png` : '');
 
+// The day feed's `id` is the *season stage*, not the competition: Major League
+// Soccer is 913550 there and 130 everywhere else, and the badge bucket only knows
+// the competition — leaguelogo/913550.png is a 403, leaguelogo/130.png is the
+// crest. Measured 2026-08-02: 105 of 116 sections on the day feed carried a stage
+// id, so almost every competition on the Home list was drawing a monogram with
+// its real badge one field away. `primaryId` is the competition; `parentLeagueId`
+// is the same value on the sections that have it, and the raw id is only right
+// for the handful that never had a stage wrapper.
+export const fmbLeagueBadgeId = (lg: any): number | string =>
+  lg?.primaryId ?? lg?.parentLeagueId ?? lg?.id;
+
 // FotMob labels a league by its FIFA-style country code. Spelling out the ones
 // that actually appear keeps the section subtitle readable; anything unmapped
 // falls back to the code itself rather than an empty line.
@@ -473,7 +484,7 @@ export async function fmbDaySections(day: Date, ttl = 60_000): Promise<Sec[]> {
       const code = String(lg.ccode || '').toUpperCase();
       secs.push({
         name, country: CCODE[code] || code, mono: mono(name), color: colorFor(name),
-        logo: fmbLeagueLogo(lg.id) || undefined,
+        logo: fmbLeagueLogo(fmbLeagueBadgeId(lg)) || undefined,
         nav: { type: 'none' } as Nav,
         // FotMob-only competitions sort after everything ESPN ranked, then by
         // name — data/day.ts lifts a section to ESPN's rank when they merge.
@@ -687,6 +698,179 @@ function fmbTimeline(
     }
   }
   return { rows, subs };
+}
+
+// ---- standings ---------------------------------------------------------------
+//
+// The last competition in the app with no league table. ESPN publishes standings
+// for its own soccer catalogue only (~50 competitions) and Bzzoiro's name join
+// answers for ~74, so everything else — the lower divisions and the regional
+// tiers that are most of what FotMob and Flashscore contribute to the Home list —
+// opened a match detail screen with no Table tab at all.
+//
+// FotMob does have one for all of them, just not on /matchDetails: that call
+// returns only a pointer, `content.table.url`, to a file on a different host:
+//
+//   https://data.fotmob.com/tables.ext.{leagueId}.fot.gz
+//
+// It is served with Content-Encoding: gzip, so fetch decompresses it in the
+// normal way and the `.gz` in the name means nothing to the caller. What comes
+// back is not JSON but a small XML document, one <table> per group with a <t/>
+// per club:
+//
+//   <table name="Bundesliga" ccode="GER" lid="54" l_relegation="2" l_cl="1,2,3,4">
+//     <t name="Bayern München" id="9823" p="0" w="0" d="0" l="0" g="0" c="0" … />
+//
+// p/w/d/l are points/wins/draws/losses, g/c goals for and against, and the row
+// order is the standing. A competition played in groups writes each of them as a
+// <subt> inside one composite <table> (MLS's two conferences, a cup's first
+// round), and the qualification bands are on the <subt> rather than on the
+// wrapper — so both tags open a group and the wrapper of a composite, holding no
+// <t/> of its own, simply produces none. Regex is enough for a document this
+// shape and avoids pulling an XML parser into the bundle for one endpoint.
+const FMB_TABLE = 'https://data.fotmob.com/tables.ext';
+
+// Attribute → the colour and legend text the standings screen already renders.
+// Everything is a list of positions except l_relegation, which is a count from
+// the bottom ("2" on an 18-team Bundesliga is 17th and 18th, and the same file
+// writes its play-off place as the explicit "16").
+const FMB_ZONES: [string, string, string][] = [
+  ['l_cl', '#1450C4', 'Champions League'],
+  ['l_cl_qual', '#3D7EDB', 'Champions League qualifying'],
+  ['l_uefa', '#E8871E', 'Europa League'],
+  ['l_uefa_qual', '#E8871E', 'Europa League qualifying'],
+  ['l_conf', '#12A594', 'Conference League'],
+  ['l_conf_qual', '#12A594', 'Conference League qualifying'],
+  ['l_champ_playoff', '#1F9D55', 'Play-offs'],
+  ['l_promotion', '#1F9D55', 'Promotion'],
+  ['l_promotion_playoff', '#7FB069', 'Promotion play-off'],
+  ['l_relegation_playoff', '#F0932B', 'Relegation play-off'],
+  ['l_relegation', '#E63946', 'Relegation'],
+];
+
+const attr = (s: string, key: string): string => {
+  const m = new RegExp(`\\b${key}="([^"]*)"`).exec(s);
+  return m ? m[1] : '';
+};
+
+// FotMob writes the few entities an XML attribute needs and nothing else.
+const unxml = (s: string) => fixText(
+  s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"').replace(/&apos;/g, "'")
+);
+
+type FmbGroup = { name: string; head: string; rows: { name: string; id: string; n: (k: string) => number }[] };
+
+function parseTables(xml: string): FmbGroup[] {
+  const out: FmbGroup[] = [];
+  for (const block of xml.split(/<(?:table|subt)\b/).slice(1)) {
+    const head = '<table ' + block.slice(0, block.indexOf('>') + 1);
+    const rows = [...block.matchAll(/<t\s([^>]*?)\/>/g)].map((m) => {
+      const a = m[1];
+      return {
+        name: unxml(attr(a, 'name')),
+        id: attr(a, 'id'),
+        n: (k: string) => { const v = parseInt(attr(a, k), 10); return isFinite(v) ? v : 0; },
+      };
+    }).filter((r) => r.name);
+    if (rows.length) out.push({ name: unxml(attr(head, 'name')), head, rows });
+  }
+  return out;
+}
+
+function groupToRows(g: FmbGroup, ours: Set<string>): TableRowVM[] {
+  // Positions carrying a qualification or relegation colour, resolved once for
+  // the group so each row is a lookup rather than a re-parse.
+  const zoneAt = new Map<number, { color: string; label: string }>();
+  for (const [key, color, label] of FMB_ZONES) {
+    const raw = attr(g.head, key);
+    if (!raw) continue;
+    const positions = key === 'l_relegation' && !raw.includes(',')
+      ? Array.from({ length: parseInt(raw, 10) || 0 }, (_, i) => g.rows.length - i)
+      : raw.split(',').map((x) => parseInt(x, 10));
+    // First writer wins, so the more specific band (a play-off place) keeps its
+    // colour when a broader one names the same position.
+    for (const p of positions) if (isFinite(p) && p > 0 && !zoneAt.has(p)) zoneAt.set(p, { color, label });
+  }
+  return g.rows.map((r, i) => {
+    const pos = i + 1;
+    const gd = r.n('g') - r.n('c');
+    const z = zoneAt.get(pos);
+    return {
+      pos,
+      name: r.name,
+      color: colorFor(r.name),
+      played: r.n('w') + r.n('d') + r.n('l'),
+      w: r.n('w'),
+      l: r.n('l'),
+      gd: (gd > 0 ? '+' : '') + gd,
+      pts: r.n('p'),
+      zone: z?.color || 'transparent',
+      zoneLabel: z?.label,
+      form: [],
+      highlight: ours.has(r.id),
+      nav: { type: 'none' } as Nav,
+      logo: r.id ? fmbTeamLogo(r.id) : undefined,
+    } as TableRowVM;
+  });
+}
+
+// One competition's table, addressed by FotMob's league id.
+async function tableByLeagueId(leagueId: string | number, teamIds: string[] = []): Promise<TableRowVM[]> {
+  try {
+    const res = await fetch(`${FMB_TABLE}.${leagueId}.fot.gz`);
+    if (!res.ok) return [];
+    const groups = parseTables(await res.text());
+    if (!groups.length) return [];
+    const ours = new Set(teamIds.map(String).filter(Boolean));
+    // A competition played in groups (MLS conferences, a cup's first round) has
+    // several tables in one file. The one that matters is the one holding this
+    // fixture's clubs; with no ids to go on, the first is the only honest guess.
+    const g = (ours.size && groups.find((x) => x.rows.some((r) => ours.has(r.id)))) || groups[0];
+    return groupToRows(g, ours);
+  } catch {
+    return [];
+  }
+}
+
+// The table for the competition a given fixture is in. /matchDetails already
+// names the league id and both clubs, and it is the same call fmbSupplement makes
+// for the lineups, so on the detail screen this is normally a cache hit.
+export async function fmbTable(matchId: string | number): Promise<TableRowVM[]> {
+  try {
+    const d = await fmbGet<any>(`/matchDetails?matchId=${matchId}`, 20_000);
+    const t = d?.content?.table;
+    const id = t?.leagueId || t?.parentLeagueId;
+    if (!id) return [];
+    return await tableByLeagueId(id, (t?.teams || []).map(String));
+  } catch {
+    return [];
+  }
+}
+
+// Same table, for a fixture this app holds no FotMob id for. The day feed names
+// every competition it is carrying today alongside the competition id the badge
+// and the table are both keyed by, and it is already cached from the Home list.
+export async function fmbTableByName(
+  leagueName: string, country: string, day: Date = new Date()
+): Promise<TableRowVM[]> {
+  if (!leagueName) return [];
+  try {
+    const d = await fmbGet<any>(`/matches?date=${ymdCompact(day)}`, 60_000);
+    let best: { id: number | string; score: number } | null = null;
+    for (const lg of d?.leagues || []) {
+      const code = String(lg?.ccode || '').toUpperCase();
+      const same = !country || !code
+        || (CCODE[code] || code).toLowerCase().startsWith(country.toLowerCase().slice(0, 3));
+      const s = matchScore(fixText(lg?.name || ''), leagueName) + (same ? 8 : 0);
+      if (!best || s > best.score) best = { id: fmbLeagueBadgeId(lg), score: s };
+    }
+    // Same floor bzzLeagueId uses — below it the name hit is chance, and a
+    // confidently wrong table is worse than no Table tab.
+    return best && best.score >= 48 ? await tableByLeagueId(best.id) : [];
+  } catch {
+    return [];
+  }
 }
 
 // A FotMob view carries the coaches its lineup already publishes, which the base

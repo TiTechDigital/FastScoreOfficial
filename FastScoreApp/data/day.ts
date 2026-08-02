@@ -404,11 +404,71 @@ const blankUnstarted = (rows: Row[]): Row[] =>
     ? { ...r, homeScore: NO_SCORE, awayScore: NO_SCORE }
     : r));
 
+// Crests, remembered across sections and across days.
+//
+// fillGaps already hands a row whatever crest a *paired* row from another source
+// had. What it cannot do is help a fixture no other source listed — and those
+// were the rows still drawing a coloured monogram. A club plays in more than one
+// competition and on more than one day, though, and the crest is the same every
+// time, so every badge this app has seen is kept by normalised club name and
+// handed to any later row that has none. Same for the competition badge, which
+// only two of the three sources publish at all.
+const crestByTeam = new Map<string, any>();
+const badgeByLeague = new Map<string, string>();
+const leagueKey = (name: string, country: string) =>
+  `${normTeam(name)}|${(country || '').toLowerCase().slice(0, 3)}`;
+
+// Kept across launches too — see data/disk.ts. A crest never changes, so this is
+// the one thing in the feed that is worth trusting from storage indefinitely.
+const CREST_CAP = 4_000;
+// The badge this app has seen for a club, wherever it saw it. `{uri}` or a bare
+// URL depending on which source supplied it, so callers normalise.
+export function crestFor(name: string): string | undefined {
+  const hit = name ? crestByTeam.get(normTeam(name)) : undefined;
+  const url = typeof hit === 'string' ? hit : hit?.uri;
+  return url || undefined;
+}
+
+export function crestSnapshot(): { teams: [string, any][]; leagues: [string, string][] } {
+  return {
+    teams: [...crestByTeam.entries()].slice(-CREST_CAP),
+    leagues: [...badgeByLeague.entries()].slice(-CREST_CAP),
+  };
+}
+export function primeCrests(s: { teams?: [string, any][]; leagues?: [string, string][] } | null) {
+  for (const [k, v] of s?.teams || []) if (v && !crestByTeam.has(k)) crestByTeam.set(k, v);
+  for (const [k, v] of s?.leagues || []) if (v && !badgeByLeague.has(k)) badgeByLeague.set(k, v);
+}
+
 // Ordering and the within-competition sweep are presentation, not accumulation,
 // so they run on a copy — the union itself stays appendable.
 function finish(u: Union): Sec[] {
   const out = u.secs.map((s) => ({ ...s, matches: [...s.matches] }));
   dedupeWithinSections(out);
+  // Learn first, over everything on the day, then fill: a crest that arrives in
+  // the last section is still available to the first one.
+  for (const s of out) {
+    const anyS = s as any;
+    if (anyS.logo) badgeByLeague.set(leagueKey(s.name, s.country), anyS.logo);
+    for (const row of s.matches) {
+      const r = row as any;
+      if (r.homeLogo && r.homeName) crestByTeam.set(normTeam(r.homeName), r.homeLogo);
+      if (r.awayLogo && r.awayName) crestByTeam.set(normTeam(r.awayName), r.awayLogo);
+    }
+  }
+  for (const s of out) {
+    const anyS = s as any;
+    if (!anyS.logo) {
+      const known = badgeByLeague.get(leagueKey(s.name, s.country));
+      if (known) anyS.logo = known;
+    }
+    s.matches = s.matches.map((row) => {
+      const r = row as any;
+      const home = r.homeLogo || (r.homeName ? crestByTeam.get(normTeam(r.homeName)) : undefined);
+      const away = r.awayLogo || (r.awayName ? crestByTeam.get(normTeam(r.awayName)) : undefined);
+      return home === r.homeLogo && away === r.awayLogo ? row : { ...row, homeLogo: home, awayLogo: away };
+    });
+  }
   for (const s of out) {
     // Importance is decided by what the competition *is*, not by which of the
     // three happened to list it: a section built from FotMob's or Flashscore's
