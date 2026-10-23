@@ -20,7 +20,7 @@
 // hidden.
 
 import { espnMatch, espnFind, type EspnMatchView } from './espn';
-import { fmbMatchView, findMatch as fmbFindMatch } from './fmb';
+import { fmbMatchView, findMatch as fmbFindMatch, lastKey } from './fmb';
 import { fsMatchView, fsFind } from './fs';
 import { pairScore } from './bzz';
 import type { TimelineRow } from './logic';
@@ -146,14 +146,12 @@ const cancelCount = (v: DetailView) =>
   v.timeline.filter((r) => r.kind === 'event' && r.eventType === 'goal-cancelled').length;
 
 // Surname key, for telling whether two providers are naming the same player.
-// One writes "A. Sundgren" and the other "Alexander Sundgren", so the last word
-// is the only part both agree on.
-const COMBINING = /[̀-ͯ]/g;
-const lastKey = (name: string): string => {
-  const parts = String(name || '').toLowerCase().normalize('NFD').replace(COMBINING, '')
-    .replace(/[^a-z .'-]/g, ' ').trim().split(/\s+/).filter(Boolean);
-  return parts.length ? parts[parts.length - 1].replace(/[.'-]/g, '') : '';
-};
+// One writes "A. Sundgren", another "Alexander Sundgren" and Flashscore
+// "Sundgren A." — the surname is the only part all three agree on. Shared with
+// the lineup join rather than reimplemented: this file had its own copy, and it
+// carried the same trailing-initial bug (see lastKey in data/fmb.ts), which here
+// meant every Flashscore bench player keyed to a forename initial and the
+// on-the-pitch filter below matched the wrong men.
 
 // Fill in the pieces of the lineup the base is missing, one side and one piece at
 // a time.
@@ -261,7 +259,11 @@ function fill(into: DetailView, from: DetailView): DetailView {
   // decision the base did not — but only if it still has every goal the base has,
   // so trading up for the disallowed goal can never lose a real one.
   const takeTimeline = (g.timeline && from.timeline.length)
-    || (cancelCount(into) === 0 && cancelCount(from) > 0 && goalCount(from) >= goalCount(into));
+    || (cancelCount(into) === 0 && cancelCount(from) > 0 && goalCount(from) >= goalCount(into))
+    // A thin account against a full one: FotMob files five events for a whole
+    // match in the leagues it only lists, where Flashscore has every card and
+    // substitution. The fuller one wins when it has every goal too.
+    || (from.timeline.length >= into.timeline.length * 2 + 2 && goalCount(from) >= goalCount(into));
   if (takeTimeline) {
     out.timeline = from.timeline;
     // The scorer chips under the score are read off the timeline, so they follow it.
@@ -290,6 +292,21 @@ function fill(into: DetailView, from: DetailView): DetailView {
   }
   if (!out.home.logo && from.home.logo) out.home = { ...out.home, logo: from.home.logo };
   if (!out.away.logo && from.away.logo) out.away = { ...out.away, logo: from.away.logo };
+  // Only ESPN publishes the tie, so a fixture based on any other provider picks
+  // it up here — which is most of them, since ESPN leads the merge only when it
+  // listed the fixture itself.
+  // ESPN is the only one of the three that publishes elapsed seconds, so a
+  // fixture based on FotMob or Flashscore gets its running clock from here.
+  if (!out.clock && from.clock) out.clock = from.clock;
+  // How the tie was settled, and who won it. Only ESPN flags a winner, and only
+  // ESPN and Flashscore carry a shootout, so a fixture based on the third
+  // provider gets both from whichever of the other two answered.
+  if (!out.shootoutHome && from.shootoutHome) {
+    out.shootoutHome = from.shootoutHome;
+    out.shootoutAway = from.shootoutAway;
+  }
+  if (!out.winner && from.winner) out.winner = from.winner;
+  if (!out.tie && from.tie) out.tie = from.tie;
   if (!out.round && from.round) out.round = from.round;
   if (!out.leagueName && from.leagueName) {
     out.leagueName = from.leagueName;

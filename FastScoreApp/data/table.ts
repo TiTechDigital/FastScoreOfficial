@@ -22,7 +22,14 @@ export type LiveTableRow = TableRowVM & {
 };
 
 export type LiveTable = {
+  /** The projection: the published table with every match in play applied. */
   rows: LiveTableRow[];
+  /**
+   * The published table as it stands — the official one — with only the
+   * `playing` marks added. This is what is shown by default; the projection is
+   * one tap away (components/StandingsTable.tsx LiveTableSwitch).
+   */
+  official: LiveTableRow[];
   // How many matches from this competition are in play. Zero means the projection
   // is identical to the published table and the screen should not label it live.
   playing: number;
@@ -51,7 +58,7 @@ function findRow(rows: LiveTableRow[], name: string): number {
 
 // Apply every in-progress match to a copy of the published table, then re-sort.
 export function projectLive(published: TableRowVM[], live: Sec['matches']): LiveTable {
-  if (!published.length || !live.length) return { rows: published, playing: 0 };
+  if (!published.length || !live.length) return { rows: published, official: published, playing: 0 };
 
   const rows: LiveTableRow[] = published.map((r) => ({ ...r }));
   const gdOf = (r: LiveTableRow) => parseInt(String(r.gd).replace('+', ''), 10) || 0;
@@ -87,7 +94,9 @@ export function projectLive(published: TableRowVM[], live: Sec['matches']): Live
     else { rows[h].pts += 1; rows[a].pts += 1; }
   }
 
-  if (!playing) return { rows: published, playing: 0 };
+  if (!playing) return { rows: published, official: published, playing: 0 };
+
+  const official: LiveTableRow[] = published.map((r, i) => (rows[i].playing ? { ...r, playing: true } : r));
 
   rows.forEach((r, i) => { r.gd = (gd[i] > 0 ? '+' : '') + gd[i]; });
 
@@ -108,7 +117,7 @@ export function projectLive(published: TableRowVM[], live: Sec['matches']): Live
   const zones = published.map((r) => ({ zone: r.zone, zoneLabel: r.zoneLabel }));
   rows.forEach((r, i) => { r.zone = zones[i]?.zone ?? 'transparent'; r.zoneLabel = zones[i]?.zoneLabel; });
 
-  return { rows, playing };
+  return { rows, official, playing };
 }
 
 // The in-progress matches of one competition, taken from the live union. Every
@@ -174,7 +183,7 @@ export function liveMatchesFor(
 export async function liveTableFor(
   published: TableRowVM[], leagueName: string, country: string
 ): Promise<LiveTable> {
-  if (!published.length) return { rows: published, playing: 0 };
+  if (!published.length) return { rows: published, official: published, playing: 0 };
   const live = await liveMatchesFor(leagueName, country);
   return projectLive(published, live);
 }

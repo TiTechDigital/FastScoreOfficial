@@ -2,22 +2,27 @@ import { useEffect } from 'react';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
+import { useFonts } from 'expo-font';
 import {
-  useFonts,
-  Barlow_400Regular,
-  Barlow_500Medium,
-  Barlow_600SemiBold,
-  Barlow_700Bold,
-} from '@expo-google-fonts/barlow';
+  Inter_400Regular,
+  Inter_500Medium,
+  Inter_600SemiBold,
+  Inter_700Bold,
+  Inter_800ExtraBold,
+} from '@expo-google-fonts/inter';
+import { Roboto_400Regular, Roboto_500Medium, Roboto_700Bold } from '@expo-google-fonts/roboto';
 import {
-  BarlowCondensed_500Medium,
-  BarlowCondensed_600SemiBold,
-  BarlowCondensed_700Bold,
+  BarlowCondensed_800ExtraBold_Italic,
 } from '@expo-google-fonts/barlow-condensed';
-import { StoreProvider } from '../store';
+import { StoreProvider, useTheme } from '../store';
 import { warmUp } from '../data/warm';
+import { admobModule } from '../components/ads/provider';
 
 SplashScreen.preventAutoHideAsync();
+
+// AdMob init + EU consent, once. admobModule() is a guarded require: null in
+// Expo Go (SDK can't load), the live adapter on a real build.
+admobModule()?.initAds();
 
 // Fetching starts here, not on the Home screen. The splash and welcome screens
 // are dead time the three day feeds can be loading through, so by the time the
@@ -27,13 +32,15 @@ warmUp();
 
 export default function RootLayout() {
   const [loaded] = useFonts({
-    Barlow_400Regular,
-    Barlow_500Medium,
-    Barlow_600SemiBold,
-    Barlow_700Bold,
-    BarlowCondensed_500Medium,
-    BarlowCondensed_600SemiBold,
-    BarlowCondensed_700Bold,
+    Inter_400Regular,
+    Inter_500Medium,
+    Inter_600SemiBold,
+    Inter_700Bold,
+    Inter_800ExtraBold,
+    Roboto_400Regular,
+    Roboto_500Medium,
+    Roboto_700Bold,
+    BarlowCondensed_800ExtraBold_Italic,
   });
 
   useEffect(() => {
@@ -44,8 +51,37 @@ export default function RootLayout() {
 
   return (
     <StoreProvider>
-      <StatusBar style="dark" />
-      <Stack screenOptions={{ headerShown: false, animation: 'fade' }} />
+      <Themed />
     </StoreProvider>
+  );
+}
+
+// Inside the provider so the status bar and the root background follow the
+// app's own theme. A fixed "dark" status bar drew dark icons on the dark theme,
+// and the stack's default white background flashed between screens.
+function Themed() {
+  const t = useTheme();
+  return (
+    <>
+      <StatusBar style={t.mode === 'dark' ? 'light' : 'dark'} />
+      {/* The platform's own push — a slide in from the right on iOS, the
+          Material transition on Android — with swipe-back from anywhere on the
+          screen, not only the edge. A cross-fade between pages is what made
+          moving around the app feel like a website. */}
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          animation: 'default',
+          gestureEnabled: true,
+          fullScreenGestureEnabled: true,
+          contentStyle: { backgroundColor: t.bg },
+        }}
+      >
+        {/* Splash → app and the first-launch flow are a hand-over, not a push. */}
+        <Stack.Screen name="index" options={{ animation: 'fade' }} />
+        <Stack.Screen name="(tabs)" options={{ animation: 'fade', gestureEnabled: false }} />
+        <Stack.Screen name="tutorial" options={{ animation: 'fade', gestureEnabled: false }} />
+      </Stack>
+    </>
   );
 }

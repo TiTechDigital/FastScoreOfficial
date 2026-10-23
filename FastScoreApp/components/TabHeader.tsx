@@ -17,5 +17,5 @@ export default function TabHeader({ title, children, paddingBottom = 18 }: { tit
 }
 
 const styles = StyleSheet.create({
-  title: { color: '#fff', fontFamily: fonts.condBold, fontSize: 26, textTransform: 'uppercase', letterSpacing: 0.5 },
+  title: { color: '#fff', fontFamily: fonts.bold, fontSize: 24, letterSpacing: -0.3 },
 });

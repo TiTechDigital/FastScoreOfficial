@@ -39,7 +39,7 @@ export async function apiGet<T = any>(path: string): Promise<T> {
   return p;
 }
 
-// --- free-api-live-football-data client (independent host + cache namespace) ---
+// free-api-live-football-data client (independent host + cache namespace)
 export async function fbGet<T = any>(path: string): Promise<T> {
   const key = 'FB' + path;
   const now = Date.now();
@@ -66,7 +66,7 @@ export const fbEp = {
   byDate: (yyyymmdd: string) => `/football-get-matches-by-date?date=${yyyymmdd}`,
 };
 
-// --- sportdb.dev (Flashscore) — /live gives real scores+logos+leagues ---
+// sportdb.dev (Flashscore) — /live gives real scores+logos+leagues
 export async function sdbGet<T = any>(path: string): Promise<T> {
   const key = 'SDB' + path;
   const now = Date.now();
@@ -87,7 +87,7 @@ export async function sdbGet<T = any>(path: string): Promise<T> {
 }
 export const sdbEp = { live: () => '/flashscore/football/live' };
 
-// --- Apify: read the run's dataset items (scraped football fixtures + odds) ---
+// Apify: read the run's dataset items (scraped football fixtures + odds)
 export async function apifyItems<T = any>(): Promise<T[]> {
   const key = 'APIFY' + APIFY_RUN_ID;
   const now = Date.now();
@@ -119,7 +119,7 @@ export function tournamentImage(utId: number | string) {
   return { uri: `${API_BASE}/unique-tournament/${utId}/image`, headers: API_HEADERS };
 }
 
-// ---- Endpoints ---------------------------------------------------------------
+// Endpoints
 
 const YMD = (d: Date) => d.toISOString().slice(0, 10);
 

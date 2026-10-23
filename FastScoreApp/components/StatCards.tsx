@@ -21,7 +21,7 @@ export default function StatCards({ cards, valueSize = 24 }: { cards: StatCard[]
 
 const styles = StyleSheet.create({
   grid: { flexDirection: 'row', gap: 8 },
-  card: { flex: 1, borderWidth: 1, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 6, alignItems: 'center' },
-  value: { fontFamily: fonts.condBold, marginBottom: 2 },
-  label: { fontSize: 9.5, letterSpacing: 0.5, textTransform: 'uppercase', fontFamily: fonts.medium, textAlign: 'center' },
+  card: { flex: 1, borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 6, alignItems: 'center' },
+  value: { fontFamily: fonts.rowBold, marginBottom: 2 },
+  label: { fontSize: 12, fontFamily: fonts.medium, textAlign: 'center' },
 });

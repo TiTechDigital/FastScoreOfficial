@@ -42,9 +42,14 @@ const WRITE_DELAY_MS = 4_000;
 
 type Stored = { v: number; at: number; feed: DayFeed };
 
+// A week, centred on today — the same span the date strip reaches in one tap
+// either way, so a cold start has a list for every day the user is likely to
+// touch rather than only yesterday and tomorrow.
+const STORED_DAYS = [-3, -2, -1, 0, 1, 2, 3];
+
 const keysToKeep = (): string[] => {
   const out: string[] = [];
-  for (const offset of [-1, 0, 1]) {
+  for (const offset of STORED_DAYS) {
     const d = new Date();
     d.setDate(d.getDate() + offset);
     out.push(feedKey(d));

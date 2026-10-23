@@ -1,30 +1,16 @@
-// Team-themed palette engine. Derives a two-colour accent scheme from a club's
-// kit and applies it over a light or dark base. Falls back to brand blue.
+// Palette engine. Builds the brand-blue accent scheme over a light or dark base.
 
-import { TEAMS } from '../data/model';
+import type { ViewStyle } from 'react-native';
 import { colors } from './index';
 
-export type Mode = 'light' | 'dark';
+// Card depth. The app was built flat — hairline borders and nothing under them —
+// which reads as Flashscore but leaves it a step behind SofaScore, where every
+// card floats on a soft shadow. `shadow1` is the resting card; `shadow2` is a
+// raised surface (sheets, the match header, anything that sits over content).
+// Both carry iOS shadow* props and the Android `elevation` so they lift on both.
+export type Elevation = Pick<ViewStyle, 'shadowColor' | 'shadowOffset' | 'shadowOpacity' | 'shadowRadius' | 'elevation'>;
 
-// Secondary kit colours for clubs whose identity is two-tone. Anything not listed
-// derives a secondary by lightening the primary.
-const SECONDARY: Record<string, string> = {
-  fcb: '#A50044', // Barcelona — blaugrana (primary blue handled below)
-  rma: '#FEBE10', // Real Madrid gold
-  bay: '#0066B2', // Bayern blue
-  ars: '#EFD26E', // Arsenal gold
-  che: '#EF3340', // Chelsea red trim
-  lfc: '#00B2A9', // Liverpool teal
-  mci: '#1C2C5B', // City navy
-  tot: '#132257', // Spurs navy
-  psg: '#DA291C', // PSG red
-  int: '#000000',
-  dor: '#000000',
-  lal: '#FDB927', // Lakers gold
-  bos: '#BA9653', // Celtics gold
-  gsw: '#FFC72C', // Warriors gold
-  mia: '#F9A01B',
-};
+export type Mode = 'light' | 'dark';
 
 function clampHex(n: number) { return Math.max(0, Math.min(255, Math.round(n))); }
 function toHex(r: number, g: number, b: number) {
@@ -78,25 +64,33 @@ export type Theme = {
   green: string;
   red: string;
   amber: string;
+  // Depth
+  shadow1: Elevation;  // resting card
+  shadow2: Elevation;  // raised surface (sheets, headers, floating)
 };
 
-export function buildTheme(mode: Mode, teamId: string | null): Theme {
+export function buildTheme(mode: Mode): Theme {
   const dark = mode === 'dark';
-  const team = teamId ? TEAMS[teamId] : null;
-  const base = team ? team.color : colors.blue;
+  const teamId = null;
+  const base = colors.blue;
   // On a dark base, brighten the accent so it reads; on light keep it rich.
   const accent = dark ? lighten(base, 0.18) : base;
-  const accent2 = teamId && SECONDARY[teamId] ? (dark ? lighten(SECONDARY[teamId], 0.2) : SECONDARY[teamId]) : lighten(accent, 0.35);
+  const accent2 = lighten(accent, 0.35);
   const onAccent = readable(accent);
 
   if (dark) {
     return {
       mode, dark, teamId,
       accent, accent2, onAccent, accentSoft: rgba(accent, 0.16),
-      bg: '#0B0F16', card: '#141A24', cardBorder: '#212A38', surface: '#1B2330', divider: '#252F3E',
+      bg: '#0B0F16', card: '#141A24', cardBorder: '#1A2230', surface: '#1B2330', divider: '#252F3E',
       text: '#EEF2F8', sub: '#9DA9BC', mute: '#6C7789',
-      headerA: darken(base, 0.55), headerB: darken(base, 0.3),
+      headerA: darken(base, 0.52), headerB: darken(base, 0.44),
       live: '#FF5A63', green: '#2ECC71', red: '#FF5A52', amber: '#F5A623',
+      // On a near-black base a shadow has to be dark and tight to read at all —
+      // a wide soft one just greys the gap between cards. elevation carries it on
+      // Android, where a coloured shadow is ignored.
+      shadow1: { shadowColor: '#000000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.34, shadowRadius: 4, elevation: 3 },
+      shadow2: { shadowColor: '#000000', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.5, shadowRadius: 14, elevation: 12 },
     };
   }
   return {
@@ -104,7 +98,10 @@ export function buildTheme(mode: Mode, teamId: string | null): Theme {
     accent, accent2, onAccent, accentSoft: rgba(accent, 0.10),
     bg: colors.surface, card: colors.white, cardBorder: colors.surfaceAlt, surface: colors.surface, divider: colors.divider,
     text: colors.ink, sub: colors.slate, mute: colors.grey,
-    headerA: colors.navyDeep, headerB: '#123B73',
+    headerA: colors.navyDeep, headerB: '#0E3166',
     live: colors.redAlt, green: colors.green, red: colors.red, amber: colors.amber,
+    // A cool ink-tinted shadow, soft and low-opacity — the SofaScore card lift.
+    shadow1: { shadowColor: '#0B1626', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.07, shadowRadius: 4, elevation: 2 },
+    shadow2: { shadowColor: '#0B1626', shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.12, shadowRadius: 16, elevation: 8 },
   };
 }

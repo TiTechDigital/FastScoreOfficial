@@ -34,15 +34,21 @@ export const colors = {
 } as const;
 
 export const fonts = {
-  // Body
-  regular: 'Barlow_400Regular',
-  medium: 'Barlow_500Medium',
-  semibold: 'Barlow_600SemiBold',
-  bold: 'Barlow_700Bold',
-  // Display (headings, condensed uppercase)
-  condMedium: 'BarlowCondensed_500Medium',
-  condSemibold: 'BarlowCondensed_600SemiBold',
-  condBold: 'BarlowCondensed_700Bold',
+  // Body — Inter: drawn for screens, clear at small sizes, and it has true
+  // tabular figures, so a column of scores or times lines up digit for digit.
+  regular: 'Inter_400Regular',
+  medium: 'Inter_500Medium',
+  semibold: 'Inter_600SemiBold',
+  bold: 'Inter_700Bold',
+  // Rating chips: the heaviest cut, which keeps two digits crisp at 11pt.
+  heavy: 'Inter_800ExtraBold',
+  // Match-list rows only (components/MatchRow.tsx): Roboto's digits, the plain,
+  // sharp figures FotMob uses — chosen over the scoreboard face for a dense list.
+  rowRegular: 'Roboto_400Regular',
+  rowMedium: 'Roboto_500Medium',
+  rowBold: 'Roboto_700Bold',
+  // Wordmark only (components/Wordmark.tsx) — heavy and slanted, for speed.
+  brand: 'BarlowCondensed_800ExtraBold_Italic',
 } as const;
 
 export const radius = {

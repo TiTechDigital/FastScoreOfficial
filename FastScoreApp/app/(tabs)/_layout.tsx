@@ -1,57 +1,258 @@
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { View, Text, StyleSheet, Platform, Animated, Easing } from 'react-native';
+import Pressable from '../../components/Pressable';
 import { Tabs } from 'expo-router';
-import { HomeIcon, StarMenu, NewsIcon, SearchIcon, ProfileIcon } from '../../components/icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
+import { HomeIcon, StarMenu, LiveIcon, NewsIcon, SearchIcon, SettingsIcon } from '../../components/icons';
 import { useTheme } from '../../store';
-import { colors, fonts } from '../../theme';
+import { fonts } from '../../theme';
+import { tap } from '../../data/haptics';
+import Tour from '../../components/Tour';
+import { tourRef } from '../../data/tour';
 
-const ITEMS: { name: string; label: string; icon: (c: string) => React.ReactNode }[] = [
+const ALL_ITEMS: { name: string; label: string; icon: (c: string) => React.ReactNode; hidden?: boolean }[] = [
   { name: 'home', label: 'Home', icon: (c) => <HomeIcon color={c} /> },
+  { name: 'live', label: 'Live', icon: (c) => <LiveIcon color={c} /> },
   { name: 'favorites', label: 'Favourites', icon: (c) => <StarMenu size={20} color={c} /> },
-  { name: 'news', label: 'News', icon: (c) => <NewsIcon color={c} /> },
+  // Hidden for now, not removed — the screen and its route stay in place.
+  // Drop `hidden` to bring the tab back.
+  { name: 'news', label: 'News', icon: (c) => <NewsIcon color={c} />, hidden: true },
   { name: 'search', label: 'Search', icon: (c) => <SearchIcon size={20} color={c} strokeWidth={1.9} /> },
-  { name: 'profile', label: 'Profile', icon: (c) => <ProfileIcon color={c} /> },
+  { name: 'settings', label: 'Settings', icon: (c) => <SettingsIcon color={c} /> },
 ];
 
-function BottomNav({ state, navigation }: { state: any; navigation: any }) {
+const ITEMS = ALL_ITEMS.filter((i) => !i.hidden);
+
+// Liquid Glass is iOS 26 and up (expo-glass-effect). Everywhere else — Android,
+// older iOS — GlassView renders as a plain View, which on its own would leave the
+// bar transparent over the scrolling list. So the fallback carries its own opaque
+// surface, and only the glass build goes see-through.
+//
+// Resolved once at module load rather than per render: the answer cannot change
+// while the app is running.
+const GLASS = isLiquidGlassAvailable();
+
+// A floating pill, overlaying the content rather than sitting below it: glass
+// with nothing passing under it is just a grey rectangle. Screens make room with
+// useTabBarInset().
+const BAR_HEIGHT = 58;
+const BAR_SIDE = 12;   // gap to the screen edges
+const BAR_PAD = 6;     // gap between the pill and the items inside it
+
+// How far the pill sits off the bottom. Deliberately tighter than the safe-area
+// inset — the home indicator is a thin line and clearing it completely pushes
+// the bar visibly high up the screen.
+const bottomGap = (inset: number) => Math.max(inset - 10, 6);
+
+/**
+ * How much bottom padding a tab screen's scroll content needs to clear the
+ * floating bar. Every screen under (tabs) adds this to its own contentContainer
+ * padding — without it the last row sits permanently behind the glass.
+ */
+export function useTabBarInset() {
+  const insets = useSafeAreaInsets();
+  return BAR_HEIGHT + bottomGap(insets.bottom) + BAR_SIDE;
+}
+
+function BottomNav({ state, emitter, navigateToTab }: { state: any; emitter: any; navigateToTab: (routeKey: string) => void }) {
   const t = useTheme();
-  return (
-    <View style={[styles.bar, { backgroundColor: t.card, borderTopColor: t.cardBorder }]}>
+  const insets = useSafeAreaInsets();
+
+  // The pill's width is only known after layout, so the selection capsule is
+  // measured rather than assumed — the bar is inset from both screen edges and
+  // the screen width alone does not give its inner width.
+  const [barW, setBarW] = useState(0);
+  const itemW = barW ? (barW - BAR_PAD * 2) / ITEMS.length : 0;
+
+  // Driven by state.index rather than by the press handler, so the capsule also
+  // follows a tab change that came from somewhere else — a deep link, or the
+  // back gesture returning to a different tab.
+  // Position among the visible items, not the route index — the two differ
+  // whenever a tab is hidden.
+  const visibleIndex = Math.max(0, ITEMS.findIndex((i) => i.name === state.routes[state.index]?.name));
+  const slide = useRef(new Animated.Value(visibleIndex)).current;
+  const first = useRef(true);
+
+  useEffect(() => {
+    if (first.current) {
+      // No opening animation: on mount the capsule belongs under the tab that is
+      // already selected, not sliding in from Home.
+      first.current = false;
+      slide.setValue(visibleIndex);
+      return;
+    }
+    Animated.spring(slide, {
+      toValue: visibleIndex,
+      // Tuned to settle just behind the screen transition rather than racing it.
+      speed: 16,
+      bounciness: 0,
+      useNativeDriver: true,
+    }).start();
+  }, [visibleIndex, slide]);
+
+  const frame = [
+    styles.bar,
+    { bottom: bottomGap(insets.bottom) },
+  ];
+
+  const body = (
+    <>
+      {/* Behind the items, so the icons and labels read on top of it. */}
+      {itemW > 0 && (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.capsule,
+            {
+              width: itemW,
+              backgroundColor: t.accentSoft,
+              transform: [{
+                translateX: slide.interpolate({
+                  inputRange: ITEMS.map((_, i) => i),
+                  outputRange: ITEMS.map((_, i) => BAR_PAD + i * itemW),
+                }),
+              }],
+            },
+          ]}
+        />
+      )}
+
       {ITEMS.map((item) => {
         const routeIndex = state.routes.findIndex((r: any) => r.name === item.name);
         const active = state.index === routeIndex;
-        const color = active ? t.accent : t.mute;
         return (
-          <Pressable
+          <TabItem
             key={item.name}
-            style={styles.item}
+            item={item}
+            active={active}
+            color={active ? t.accent : t.mute}
             onPress={() => {
-              const ev = navigation.emit({ type: 'tabPress', target: state.routes[routeIndex].key, canPreventDefault: true });
-              if (!active && !ev.defaultPrevented) navigation.navigate(item.name);
+              const ev = emitter.emit({ type: 'tabPress', target: state.routes[routeIndex].key, canPreventDefault: true });
+              // Only on a tab that actually changes screen. Re-tapping the tab
+              // you are already on does nothing, and a buzz for nothing reads as
+              // a bug in the phone.
+              if (!active && !ev.defaultPrevented) { tap(); navigateToTab(state.routes[routeIndex].key); }
             }}
-          >
-            {item.icon(color)}
-            <Text style={[styles.label, { color }]}>{item.label}</Text>
-          </Pressable>
+          />
         );
       })}
+    </>
+  );
+
+  if (GLASS) {
+    return (
+      // `isInteractive` is what makes the material track touches the way the
+      // system bars do; `colorScheme` follows the app's own light/dark toggle
+      // rather than the phone's, which the user can set independently.
+      <GlassView
+        style={frame}
+        glassEffectStyle="regular"
+        isInteractive
+        colorScheme={t.mode}
+        onLayout={(e) => setBarW(e.nativeEvent.layout.width)}
+      >
+        {body}
+      </GlassView>
+    );
+  }
+
+  return (
+    <View
+      style={[frame, styles.solid, { backgroundColor: t.card, borderColor: t.cardBorder }]}
+      onLayout={(e) => setBarW(e.nativeEvent.layout.width)}
+    >
+      {body}
     </View>
+  );
+}
+
+// Split out so each tab owns the Animated.Value driving its own press response —
+// one shared value would pop every icon at once.
+function TabItem({ item, active, color, onPress }: {
+  item: (typeof ITEMS)[number];
+  active: boolean;
+  color: string;
+  onPress: () => void;
+}) {
+  const press = useRef(new Animated.Value(0)).current;
+
+  // A dip on touch-down and a release back up, rather than a fire-and-forget
+  // bounce: the icon stays down for as long as the finger is actually there.
+  const to = (v: number) =>
+    Animated.timing(press, { toValue: v, duration: 110, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
+
+  const scale = press.interpolate({ inputRange: [0, 1], outputRange: [1, 0.88] });
+
+  return (
+    <Pressable
+      ref={tourRef(`tab.${item.name}`)}
+      // A function style opts out of the shared dim (components/Pressable.tsx):
+      // the icon's own press-in scale is this bar's feedback.
+      style={() => styles.item}
+      onPressIn={() => to(1)}
+      onPressOut={() => to(0)}
+      onPress={onPress}
+      accessibilityRole="tab"
+      accessibilityState={{ selected: active }}
+      accessibilityLabel={item.label}
+    >
+      <Animated.View style={[styles.itemInner, { transform: [{ scale }] }]}>
+        {item.icon(color)}
+        <Text style={[styles.label, { color }]} numberOfLines={1}>{item.label}</Text>
+      </Animated.View>
+    </Pressable>
   );
 }
 
 export default function TabsLayout() {
   return (
+    // The Home tour sits over everything here, the tab bar included, so it can
+    // point at the tabs as well as at the screen.
+    <View style={{ flex: 1 }}>
     <Tabs screenOptions={{ headerShown: false }} tabBar={(props) => <BottomNav {...props} />}>
       <Tabs.Screen name="home" />
+      <Tabs.Screen name="live" />
       <Tabs.Screen name="favorites" />
       <Tabs.Screen name="news" />
       <Tabs.Screen name="search" />
-      <Tabs.Screen name="profile" />
+      <Tabs.Screen name="settings" />
     </Tabs>
+    <Tour />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  bar: { flexDirection: 'row', paddingTop: 8, paddingHorizontal: 8, paddingBottom: 30, backgroundColor: colors.white, borderTopWidth: 1, borderTopColor: colors.bg },
-  item: { flex: 1, alignItems: 'center', gap: 4 },
+  bar: {
+    position: 'absolute',
+    left: BAR_SIDE,
+    right: BAR_SIDE,
+    height: BAR_HEIGHT,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: BAR_PAD,
+    borderRadius: BAR_HEIGHT / 2,
+    // Keeps the sliding capsule inside the pill at both ends.
+    overflow: 'hidden',
+  },
+  // Only the non-glass build paints a surface. The shadow goes here too: on the
+  // glass build the material provides its own separation from the content.
+  solid: {
+    borderWidth: 1,
+    ...Platform.select({
+      ios: { shadowColor: '#0B0F16', shadowOpacity: 0.12, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } },
+      android: { elevation: 8 },
+      default: {},
+    }),
+  },
+  capsule: {
+    position: 'absolute',
+    left: 0,
+    height: BAR_HEIGHT - BAR_PAD * 2,
+    borderRadius: (BAR_HEIGHT - BAR_PAD * 2) / 2,
+  },
+  item: { flex: 1, alignSelf: 'stretch', justifyContent: 'center' },
+  itemInner: { alignItems: 'center', gap: 4 },
   label: { fontSize: 10, fontFamily: fonts.semibold, letterSpacing: 0.4 },
 });

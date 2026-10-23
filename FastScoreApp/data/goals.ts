@@ -25,6 +25,14 @@ export type Score = {
   scored: 'home' | 'away' | null;
   minute: string;
   player: string;
+  /**
+   * An own goal. Carried beside `player` because the two are only meaningful
+   * together: `scored` is the side that BENEFITED, and on an own goal `player`
+   * belongs to the other one.
+   */
+  own: boolean;
+  /** From the spot. */
+  penalty: boolean;
   at: number;
 };
 
@@ -45,6 +53,17 @@ const total = (s: { home: string; away: string }) => {
 const legible = (v: string) => /^\d+$/.test(String(v ?? '').trim());
 
 /**
+ * How long one source's reading counts toward the leading score.
+ *
+ * Long enough to cover every poll cadence in the app — Flashscore's per-match
+ * feed at 2s, the day feeds at 6s, the starred loop at 4s, the match screen's own
+ * race — with room for a slow round, so a source that is merely mid-request is
+ * never treated as gone. Short enough that a reversal does not have to wait for
+ * a source that has stopped answering.
+ */
+const FRESH_MS = 45_000;
+
+/**
  * Record a score for a fixture. Returns the side that scored if this is the
  * first time anyone has seen this goal, otherwise null — so whichever watcher
  * gets there first is the one that announces it and the others go quiet.
@@ -57,7 +76,11 @@ export function publish(
   id: string,
   home: string,
   away: string,
-  extra: { minute?: string; player?: string; source?: string; homeRedCards?: number; awayRedCards?: number } = {}
+  extra: {
+    minute?: string; player?: string; source?: string;
+    own?: boolean; penalty?: boolean;
+    homeRedCards?: number; awayRedCards?: number;
+  } = {}
 ): 'home' | 'away' | null {
   if (!id || !legible(home) || !legible(away)) return null;
 
@@ -89,11 +112,28 @@ export function publish(
     homeRedCards: extra.homeRedCards ?? maxHomeReds,
     awayRedCards: extra.awayRedCards ?? maxAwayReds,
     scored: null,
-    minute: extra.minute || '', player: extra.player || '', at: Date.now(),
+    minute: extra.minute || '', player: extra.player || '',
+    own: !!extra.own, penalty: !!extra.penalty,
+    at: Date.now(),
   });
 
+  // The leader is the highest aggregate anyone *currently* reporting has.
+  //
+  // "Currently" is the whole of this. Taking the maximum over every reading ever
+  // filed meant the board could only come down once every source had come down,
+  // so one provider that had gone quiet — or the `seed` entry, which never
+  // refreshes at all — kept a disallowed goal on the screen indefinitely. A
+  // reading older than FRESH_MS is no longer evidence of anything; it is dropped
+  // from the vote, and a VAR reversal lands as soon as the sources still talking
+  // agree on it.
+  //
+  // If nothing is fresh (a finished match, an app just resumed) the whole set is
+  // used, so the board never blanks itself for want of a recent reading.
+  const nowMs = Date.now();
+  const all = [...perSource.values()];
+  const fresh = all.filter((s) => nowMs - s.at < FRESH_MS);
   let leader: Score | null = null;
-  for (const s of perSource.values()) {
+  for (const s of fresh.length ? fresh : all) {
     if (!leader || total(s) > total(leader)) leader = s;
   }
   if (!leader) return null;
@@ -108,6 +148,11 @@ export function publish(
     // the source holding the leading scoreline.
     minute: leader.minute || extra.minute || before?.minute || '',
     player: leader.player || extra.player || '',
+    // Follow the name, not the leader: the kind describes the goal that `player`
+    // scored, so taking one from one source and the other from another would
+    // label the wrong goal.
+    own: leader.player ? leader.own : !!extra.own,
+    penalty: leader.player ? leader.penalty : !!extra.penalty,
     scored: null,
   };
 
@@ -137,7 +182,18 @@ export function publish(
       for (const fn of listeners) fn(id, next);
       return null;
     }
-    next.scored = parseInt(next.home, 10) > parseInt(before.home, 10) ? 'home'
+    // Two or more goals at once is not two goals at once: it is a baseline that
+    // was behind. The Home list seeds this board from the day feed's row, and a
+    // cached or half-merged row can be several goals stale — so the first real
+    // reading arrives as a jump, and the row lit up green at 81' for goals scored
+    // at 26, 28 and 38.
+    //
+    // Adopted, never announced: the score is right and goes up, but nothing
+    // flashes and no alert fires, because none of it just happened. A single-goal
+    // jump is indistinguishable from a live goal and is still treated as one.
+    const leap = total(next) - total(before) > 1;
+    next.scored = leap ? null
+      : parseInt(next.home, 10) > parseInt(before.home, 10) ? 'home'
       : parseInt(next.away, 10) > parseInt(before.away, 10) ? 'away' : null;
   }
   board.set(id, next);
@@ -151,7 +207,7 @@ export const scoreOf = (id: string): Score | undefined => board.get(id);
 /** Seed the board without announcing anything — for a screen's own first load. */
 export function seed(id: string, home: string, away: string, extra?: { homeRedCards?: number; awayRedCards?: number }) {
   if (!id || !legible(home) || !legible(away) || board.has(id)) return;
-  const s: Score = { home: String(home), away: String(away), homeRedCards: extra?.homeRedCards, awayRedCards: extra?.awayRedCards, scored: null, minute: '', player: '', at: Date.now() };
+  const s: Score = { home: String(home), away: String(away), homeRedCards: extra?.homeRedCards, awayRedCards: extra?.awayRedCards, scored: null, minute: '', player: '', own: false, penalty: false, at: Date.now() };
   board.set(id, s);
   // Seeded as a source in its own right, so the leader can never fall below the
   // score the screen was already showing when it started watching.
@@ -163,7 +219,7 @@ export function subscribe(fn: Listener): () => void {
   return () => { listeners.delete(fn); };
 }
 
-// ---- status ------------------------------------------------------------------
+// status
 //
 // The same board, for whether a match is still running. A goal is not the only
 // thing worth telling someone about — the final whistle on a match they starred

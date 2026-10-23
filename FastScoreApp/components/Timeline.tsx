@@ -1,12 +1,21 @@
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
+import Pressable from './Pressable';
 import Svg, { Path } from 'react-native-svg';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { go } from './ui';
 import { VarIcon } from './icons';
 import { formatMinuteLabel, type TimelineRow } from '../data/logic';
 import { fonts } from '../theme';
+import { rgba } from '../theme/theme';
 import { useTheme } from '../store';
 import type { Theme } from '../theme/theme';
+
+// Key moments: one event per full-width row, home events from the left edge and
+// away events mirrored from the right — minute, icon, name, and an optional
+// second line. Kept deliberately plain; the only colour is a goal, tinted in the
+// app's blue with its score. Colours come from the theme.
+
+const scoreStr = (s: string) => s.replace(/-/g, '–');
 
 const minStr = (m: string | number | null | undefined) => {
   const norm = formatMinuteLabel(m);
@@ -14,139 +23,148 @@ const minStr = (m: string | number | null | undefined) => {
   if (norm.includes('+')) return norm;
   return norm.replace(/'$/g, '′');
 };
-const scoreStr = (s: string) => s.replace(/-/g, '–');
+
+// Surname particles that belong with the surname: "van Dijk", "De Bruyne",
+// "Mac Allister".
+const PARTICLES = new Set(['de', 'da', 'das', 'do', 'dos', 'di', 'du', 'van', 'von', 'der', 'den', 'del', 'della', 'le', 'la', 'el', 'al', 'ben', 'mac', 'ter', 'ten', 'st', 'st.']);
+
+/**
+ * A long name as scoreboards print it: first names cut to an initial, the
+ * surname kept whole — "Kevin De Bruyne" → "K. De Bruyne". Each side of the
+ * timeline is under half the card, and a cut-off surname is the one part of
+ * the name nobody can do without. Short names are left alone.
+ */
+export function shortName(name: string, max = 22): string {
+  const full = name.trim().replace(/\s+/g, ' ');
+  if (full.length <= max) return full;
+  const parts = full.split(' ');
+  if (parts.length < 2 || /\.$/.test(parts[0])) return full;
+  let s = parts.length - 1;
+  while (s > 1 && PARTICLES.has(parts[s - 1].toLowerCase())) s--;
+  return `${parts[0][0]}. ${parts.slice(s).join(' ')}`;
+}
 
 // Substitution arrows: player in (green, up) over player out (red, down).
-function SubIcon({ size = 18 }: { size?: number }) {
+function SubIcon({ size = 16, up, down }: { size?: number; up: string; down: string }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
-      <Path d="M8 15L8 4M8 4L4.5 7.5M8 4L11.5 7.5" stroke="#1F9D55" strokeWidth={2.1} strokeLinecap="round" strokeLinejoin="round" fill="none" />
-      <Path d="M16 9L16 20M16 20L19.5 16.5M16 20L12.5 16.5" stroke="#E0483E" strokeWidth={2.1} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+      <Path d="M8 15L8 4M8 4L4.5 7.5M8 4L11.5 7.5" stroke={up} strokeWidth={2.3} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+      <Path d="M16 9L16 20M16 20L19.5 16.5M16 20L12.5 16.5" stroke={down} strokeWidth={2.3} strokeLinecap="round" strokeLinejoin="round" fill="none" />
     </Svg>
   );
 }
 
-// Fixed-width wrapper so the icon never shrinks or shifts the name column.
-function EventIcon({ type, ink }: { type: string; ink: string }) {
+// The event's icon, drawn plain — no badge behind it. A fixed-width slot keeps
+// the names lined up down the card whatever the icon.
+function EventIcon({ type, t, own }: { type: string; t: Theme; own?: boolean }) {
   const inner =
-    type === 'goal' ? <MaterialCommunityIcons name="soccer" size={16} color={ink} />
-    : type === 'goal-cancelled' ? <VarIcon size={17} color={ink} />
+    // An own goal: the ball in red, as the score apps draw it.
+    type === 'goal' ? <MaterialCommunityIcons name="soccer" size={17} color={own ? t.red : t.text} />
+    // A shootout kick that was saved or put wide: still a ball, in red.
+    : type === 'pen-missed' ? <MaterialCommunityIcons name="soccer" size={17} color={t.red} />
+    : type === 'goal-cancelled' ? <VarIcon size={14} color={t.text} knock={t.card} strikeColor={t.red} />
     : type === 'yellow' ? <View style={[styles.card, { backgroundColor: '#F2C230' }]} />
-    : type === 'red' ? <View style={[styles.card, { backgroundColor: '#E0483E' }]} />
-    : <SubIcon size={17} />;
-  return <View style={styles.iconWrap}>{inner}</View>;
+    : type === 'red' ? <View style={[styles.card, { backgroundColor: t.red }]} />
+    : <SubIcon size={17} up={t.green} down={t.red} />;
+  return <View style={styles.icon}>{inner}</View>;
 }
 
 // Secondary line under the scorer/sub. `name` (when set) is the tappable player
 // on the same team — the assister, or the player subbed off.
 function secondaryInfo(e: Extract<TimelineRow, { kind: 'event' }>): { text: string; name: string | null } | null {
-  if (e.isGoal && e.assist) return { text: 'Assist · ' + e.assist, name: e.assist };
+  if (e.isGoal && e.assist) return { text: 'Assist · ' + shortName(e.assist), name: e.assist };
   if (e.eventType === 'sub' && e.detail) {
     const off = e.detail.replace(/^for\s+/i, '').trim();
-    return { text: e.detail, name: off || null };
+    return { text: off ? 'Out · ' + shortName(off) : e.detail, name: off || null };
   }
   return e.detail ? { text: e.detail, name: null } : null;
 }
 
-function Chip({ e, align, t }: { e: Extract<TimelineRow, { kind: 'event' }>; align: 'left' | 'right'; t: Theme }) {
-  const isGoalLike = e.isGoal || e.eventType === 'goal-cancelled';
-  const showScore = e.isGoal;
+function Event({ e, right, t, club }: { e: Extract<TimelineRow, { kind: 'event' }>; right: boolean; t: Theme; club: string }) {
+  const goal = e.isGoal;
+  const own = goal && /own goal/i.test(e.detail || '');
   const sec = secondaryInfo(e);
-  const right = align === 'right';
-  const scoreChip = <View style={styles.scoreChip}><Text style={styles.scoreChipTxt}>{scoreStr(e.scoreAfter)}</Text></View>;
-  const name = <Text style={[styles.player, { color: t.text }]} numberOfLines={1}>{e.player}</Text>;
-  const icon = <EventIcon type={e.eventType} ink={t.text} />;
+  const textAlign = right ? 'right' as const : 'left' as const;
+  const detail = sec ? (
+    <Text style={[styles.detail, { color: own ? t.red : t.mute, textAlign }]} numberOfLines={2}>{sec.text}</Text>
+  ) : null;
+
   return (
-    <View style={[styles.chipRow, right && { flexDirection: 'row-reverse' }]}>
-      <View style={[styles.accentLine, { backgroundColor: e.accent }]} />
-      <View style={[styles.chipBase, isGoalLike && [styles.chipGoal, { backgroundColor: t.card, borderColor: t.cardBorder }], { alignItems: right ? 'flex-end' as const : 'flex-start' as const }]}>
-        {/* alignSelf:stretch keeps the inner row bounded by the chip, so a long
-            name truncates instead of pushing out of the card. */}
-        <Pressable style={styles.stretch} onPress={() => go({ type: 'player', name: e.player, teamId: e.side })}>
-          <View style={[styles.chipInner, right && { flexDirection: 'row-reverse' }]}>
-            {icon}{name}
-          </View>
+    <View style={[
+      styles.event,
+      right && styles.rowRev,
+      goal && { backgroundColor: rgba(t.accent, t.dark ? 0.12 : 0.07) },
+    ]}>
+      <Text style={[styles.minute, { color: goal ? t.accent : t.sub }]}>{minStr(e.minute)}</Text>
+      <EventIcon type={e.eventType} t={t} own={own} />
+      {goal ? (
+        // The one splash of colour: the score after a goal, in the app's blue.
+        <View style={[styles.score, { backgroundColor: t.accent }]}>
+          <Text style={[styles.scoreTxt, { color: t.onAccent }]}>{scoreStr(e.scoreAfter)}</Text>
+        </View>
+      ) : null}
+      <View style={[styles.textCol, { alignItems: right ? 'flex-end' : 'flex-start' }]}>
+        <Pressable style={styles.stretch} hitSlop={4} onPress={() => go({ type: 'player', name: e.player, teamId: club })} accessibilityLabel={e.player}>
+          <Text style={[styles.player, { color: t.text, textAlign }, goal && styles.playerGoal]} numberOfLines={2}>
+            {shortName(e.player)}
+            {own ? <Text style={[styles.og, { color: t.red }]}>{'  (OG)'}</Text> : null}
+          </Text>
         </Pressable>
-        {/* Score badge and assist/sub line share row two — keeping the badge off
-            the name row leaves the name enough width to render in full. */}
-        {showScore || sec ? (
-          <View style={[styles.metaRow, right && { flexDirection: 'row-reverse' }]}>
-            {showScore ? scoreChip : null}
-            {sec ? (
-              sec.name ? (
-                <Pressable style={styles.shrink} hitSlop={6} onPress={() => go({ type: 'player', name: sec.name!, teamId: e.side })}>
-                  <Text style={[styles.detail, { color: t.mute, textAlign: right ? 'right' : 'left' }]} numberOfLines={e.eventType === 'goal-cancelled' ? 2 : 1}>{sec.text}</Text>
-                </Pressable>
-              ) : (
-                <Text style={[styles.detail, styles.shrink, { color: t.mute, textAlign: right ? 'right' : 'left' }]} numberOfLines={e.eventType === 'goal-cancelled' ? 2 : 1}>{sec.text}</Text>
-              )
-            ) : null}
-          </View>
-        ) : null}
+        {sec?.name ? (
+          <Pressable style={styles.stretch} hitSlop={6} onPress={() => go({ type: 'player', name: sec.name!, teamId: club })}>
+            {detail}
+          </Pressable>
+        ) : detail}
       </View>
     </View>
   );
 }
 
-export default function Timeline({ rows }: { rows: TimelineRow[]; liveMinute?: number | null }) {
+// `homeName`/`awayName` are what a tap hands the player screen as the club to
+// disambiguate on. A timeline row only knows which *side* it belongs to, and
+// "home" is not a club (data/player.ts).
+//
+// One event per full-width row, home events reading in from the left edge and
+// away events from the right. A split down the middle gave each name under half
+// the card, which is what kept cutting off scorers and assists.
+export default function Timeline({ rows, homeName = '', awayName = '' }: { rows: TimelineRow[]; liveMinute?: number | null; homeName?: string; awayName?: string }) {
   const t = useTheme();
   return (
-    <View>
+    <View style={{ gap: 2 }}>
       {rows.map((r, i) => {
         if (r.kind === 'divider') {
           return (
-            <View key={i} style={styles.divider}>
-              <View style={[styles.dividerLine, { backgroundColor: t.cardBorder }]} />
-              <Text style={[styles.dividerLabel, { color: t.mute }]}>{r.label}</Text>
-              <View style={[styles.dividerLine, { backgroundColor: t.cardBorder }]} />
+            <View key={i} style={[styles.divider, { backgroundColor: t.surface }]}>
+              <Text style={[styles.dividerLabel, { color: t.sub }]}>{r.label}</Text>
             </View>
           );
         }
-        const goal = r.isGoal;
-        return (
-          <View key={i} style={styles.eventRow}>
-            <View style={styles.sideCellRight}>{r.isHome ? <Chip e={r} align="right" t={t} /> : null}</View>
-            <View style={styles.markerCell}>
-              <View style={[styles.rail, { backgroundColor: t.divider }]} />
-              <View style={[styles.marker, goal ? styles.markerGoal : { backgroundColor: t.card, borderColor: t.cardBorder }]}>
-                <Text style={[styles.markerTxt, { color: goal ? '#fff' : t.sub }]}>{minStr(r.minute)}</Text>
-              </View>
-            </View>
-            <View style={styles.sideCellLeft}>{!r.isHome ? <Chip e={r} align="left" t={t} /> : null}</View>
-          </View>
-        );
+        // An own goal sits under the side it counts for, but its scorer plays
+        // for the other one — and that is the club his profile is found under.
+        const own = r.isGoal && /own goal/i.test(r.detail || '');
+        const side = own ? !r.isHome : r.isHome;
+        return <Event key={i} e={r} right={!r.isHome} t={t} club={side ? homeName : awayName} />;
       })}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  divider: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 },
-  dividerLine: { flex: 1, height: 1, backgroundColor: '#EDF1F7' },
-  dividerLabel: { fontSize: 10, fontFamily: fonts.semibold, letterSpacing: 1.2, textTransform: 'uppercase', color: '#A7B2C2' },
-  eventRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 5 },
-  // minWidth:0 lets these columns shrink below their content width, which is
-  // what allows the chip inside to truncate rather than overflow the card.
-  sideCellRight: { flex: 1, minWidth: 0, alignItems: 'flex-end' },
-  sideCellLeft: { flex: 1, minWidth: 0, alignItems: 'flex-start' },
-  markerCell: { width: 42, alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch' },
-  rail: { position: 'absolute', top: 0, bottom: 0, left: '50%', marginLeft: -1, width: 2, backgroundColor: '#F0F4FA' },
-  marker: { minWidth: 34, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6, borderWidth: 1 },
-  markerGoal: { backgroundColor: '#0B1626', borderColor: '#0B1626' },
-  markerPlain: { backgroundColor: '#fff', borderColor: '#E6EDF7' },
-  markerTxt: { fontFamily: fonts.condBold, fontSize: 13.5, fontVariant: ['tabular-nums'] },
-  chipRow: { flexDirection: 'row', alignItems: 'stretch', gap: 8, flexShrink: 1, minWidth: 0 },
-  accentLine: { width: 3, borderRadius: 1.5, flexShrink: 0 },
-  chipBase: { paddingVertical: 6, paddingHorizontal: 2, flexShrink: 1, minWidth: 0 },
-  chipGoal: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#E6EDF7', borderRadius: 12, paddingVertical: 9, paddingHorizontal: 10, shadowColor: '#0B1626', shadowOpacity: 0.06, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
+  divider: { borderRadius: 8, paddingVertical: 6, marginVertical: 6, alignItems: 'center' },
+  dividerLabel: { fontSize: 12, fontFamily: fonts.rowBold, letterSpacing: 0.4, textTransform: 'uppercase', fontVariant: ['tabular-nums'] },
+
+  event: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 9, paddingHorizontal: 8, borderRadius: 10 },
+  rowRev: { flexDirection: 'row-reverse' },
+  // Wide enough for "90+12′", so the icons line up down the card.
+  minute: { width: 34, textAlign: 'center', fontFamily: fonts.rowBold, fontSize: 13, lineHeight: 16, fontVariant: ['tabular-nums'], includeFontPadding: false },
+  icon: { width: 24, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  card: { width: 11, height: 15, borderRadius: 2 },
+  score: { borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1, flexShrink: 0 },
+  scoreTxt: { fontFamily: fonts.rowBold, fontSize: 13, lineHeight: 16, fontVariant: ['tabular-nums'], includeFontPadding: false },
+  textCol: { flex: 1, minWidth: 0 },
+  player: { fontSize: 14, lineHeight: 18, fontFamily: fonts.semibold },
+  playerGoal: { fontFamily: fonts.bold },
+  og: { fontSize: 12, fontFamily: fonts.bold },
+  detail: { fontSize: 12, lineHeight: 15, fontFamily: fonts.medium, marginTop: 1 },
   stretch: { alignSelf: 'stretch' },
-  iconWrap: { width: 17, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  shrink: { flexShrink: 1, minWidth: 0 },
-  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3, alignSelf: 'stretch', minWidth: 0 },
-  chipInner: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  player: { fontSize: 13, fontFamily: fonts.semibold, flexShrink: 1, minWidth: 0 },
-  detail: { fontSize: 10.5, fontFamily: fonts.regular },
-  scoreChip: { backgroundColor: '#0B1626', borderRadius: 5, paddingHorizontal: 5, paddingVertical: 1, flexShrink: 0 },
-  scoreChipTxt: { fontFamily: fonts.condBold, fontSize: 14, color: '#fff', fontVariant: ['tabular-nums'] },
-  card: { width: 11, height: 15, borderRadius: 2.5, flexShrink: 0 },
 });

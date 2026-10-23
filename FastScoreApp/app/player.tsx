@@ -1,263 +1,242 @@
-import { useMemo, useRef, useState } from 'react';
-import { View, Text, Pressable, ScrollView, StyleSheet, useWindowDimensions, NativeSyntheticEvent, NativeScrollEvent } from 'react-native';
+// The player screen.
+//
+// It used to fall back to data/logic.ts's synthetic engine whenever the lookup
+// came up empty — a plausible age, a plausible height, a plausible career, all
+// generated from a hash of the name. That was the wrong call twice over: it made
+// a network failure look identical to real data, and it meant a page of invented
+// facts was the *normal* outcome whenever the resolver had a bad day.
+//
+// So there is no fallback any more. Either one of the four directories knows this
+// player (data/player.ts) and every line on the page is real, or the screen says
+// plainly that it does not.
+
+import { Component, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { View, Text, StyleSheet } from 'react-native';
+import Pressable from '../components/Pressable';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import { BackButton, DecorCircles, UnderlineTabs } from '../components/detail';
-import { Card, SectionLabel, Avatar, RatingChip, go } from '../components/ui';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Star, AssistBoot } from '../components/icons';
-import Stripe from '../components/Stripe';
-import StatCards from '../components/StatCards';
-import { playerProfile } from '../data/logic';
+import { BackButton } from '../components/detail';
+import { Card } from '../components/ui';
+import RealPlayer from '../components/RealPlayer';
+import PlayerSkeleton from '../components/PlayerSkeleton';
+import { playerByName, lastLookup, cachedProfile, profileKey, profileIsComplete, type PlayerView } from '../data/player';
+import { pausePlayerWarm } from '../data/playerwarm';
+import { isSmallFace } from '../data/fs';
 import { fonts } from '../theme';
 import { useTheme } from '../store';
 import type { Theme } from '../theme/theme';
 
 export default function PlayerScreen() {
+  const params = useLocalSearchParams<{ name: string; teamId: string; num?: string; pos?: string; full?: string; pid?: string; photo?: string; country?: string; flag?: string; rating?: string; goals?: string; assists?: string; league?: string }>();
+  const name = String(params.name || '');
+  const teamHint = String(params.teamId || '');
+  const full = String(params.full || '');
+  // The listing provider's own player id, when it had one. This is what makes the
+  // lookup exact rather than a name search — see data/player.ts.
+  const pid = String(params.pid || '');
+  // The competition the linking match was in. The club name alone does not say
+  // which squad a player belongs to — a WSL side is named exactly like its men's
+  // team — so this is what stops a women's lineup resolving to a men's profile.
+  const league = String(params.league || '');
+  // What the lineup already knew. It is the floor under the profile: even when no
+  // directory recognises the name, the page still has this player's real photo,
+  // nationality, shirt and position on it.
+  const photo = String(params.photo || '');
+  const country = String(params.country || '');
+  const flag = String(params.flag || '');
+  const shirt = String(params.num || '');
+  const pos = String(params.pos || '');
+  const rating = String(params.rating || '');
+  const goals = Number(params.goals || 0) || 0;
+  const assists = Number(params.assists || 0) || 0;
+
+  // Every link into this screen carries the name as it was displayed, the club the
+  // player was listed under, and — where the provider had one — the unabbreviated
+  // name. All three go into the lookup; see data/player.ts for why the display
+  // name alone is not enough ("B. Saka" resolves to a different man entirely).
+  const [view, setView] = useState<PlayerView | null>(null);
+  const [looking, setLooking] = useState(true);
+  const [failed, setFailed] = useState('');
+  // What each directory actually said, when none of them produced a profile.
+  const [notes, setNotes] = useState('');
+  // Bumped by "Try again".
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    let on = true;
+    // Deep links and back-navigation reach here without going through go().
+    pausePlayerWarm();
+    // Already warmed in the background (data/playerwarm.ts)? Draw it on the first
+    // frame — but do not stop there unless it is actually complete. A profile
+    // warmed while Transfermarkt was refusing has no fees and no loan labels, and
+    // returning here left that on screen for good.
+    const warm = cachedProfile(profileKey(name, teamHint, pid));
+    if (warm) {
+      setView(warm);
+      setLooking(false);
+      setFailed('');
+      if (profileIsComplete(warm)) return;
+    } else {
+      setView(null);
+      setLooking(true);
+      setFailed('');
+    }
+
+    // A hard deadline on top of the per-request one in data/player.ts. Four
+    // directories are consulted and the slow ones are chained, so the worst case
+    // is longer than anyone will wait — and a spinner that never stops is the one
+    // outcome this screen must never produce.
+    const deadline = setTimeout(() => {
+      if (!on) return;
+      setLooking(false);
+      setFailed('The player directories did not answer in time.');
+    }, 20_000);
+
+    playerByName(name, teamHint, full, pid, { name, club: teamHint, shirt, position: pos, photo, country, flag, rating, goals, assists, league })
+      .then((v) => {
+        if (!on) return;
+        clearTimeout(deadline);
+        // Only replace what is on screen with something at least as good.
+        if (v) setView((prev) => (prev && prev.sources.length > v.sources.length ? prev : v));
+        else setView((prev) => prev);
+        setLooking(false);
+        if (!v) setNotes(lastLookup.map((n) => `${n.source}: ${n.outcome}`).join('\n'));
+      })
+      .catch((e) => {
+        if (!on) return;
+        clearTimeout(deadline);
+        setView(null);
+        setLooking(false);
+        setFailed(String(e?.message || e || 'lookup failed'));
+      });
+    return () => { on = false; clearTimeout(deadline); };
+  }, [name, teamHint, full, pid, photo, country, flag, shirt, pos, rating, goals, assists, reloadKey]);
+
+  // One face per player. The profile's own sources rank faces their own way —
+  // TheSportsDB's cut-out ahead of FotMob's portrait — so a player tapped on a
+  // lineup changed face as the page opened. The face that was tapped stays the
+  // face; the profile's becomes the fallback. Not for Flashscore's 36px lineup
+  // crop, which the profile's sharper image is better than.
+  const shown = useMemo(() => {
+    if (!view || !photo || isSmallFace(photo) || view.photo === photo) return view;
+    return { ...view, photo, photoAlt: view.photo || view.photoAlt };
+  }, [view, photo]);
+
+  const shell = (
+    <PlayerShell
+      name={name}
+      club={teamHint}
+      looking={looking}
+      failed={failed}
+      notes={notes}
+      onRetry={() => setReloadKey((n) => n + 1)}
+      photo={photo}
+      position={pos}
+      shirt={shirt}
+    />
+  );
+  if (!view) return shell;
+  // The profile renders inside a boundary: a throw in there used to take the whole
+  // route down to a blank screen, which is indistinguishable from "the app is
+  // broken". Now it falls back to the header and says what went wrong.
+  return <Boundary fallback={(msg) => <PlayerShell name={name} club={teamHint} looking={false} failed={msg} photo={photo} position={pos} shirt={shirt} />}>
+    <RealPlayer view={shown!} />
+  </Boundary>;
+}
+
+class Boundary extends Component<{ children: ReactNode; fallback: (msg: string) => ReactNode }, { msg: string }> {
+  state = { msg: '' };
+  static getDerivedStateFromError(e: any) {
+    return { msg: String(e?.message || e || 'render failed') };
+  }
+  render() {
+    return this.state.msg ? this.props.fallback(this.state.msg) : this.props.children;
+  }
+}
+
+// The header on its own, while the lookup runs and if it comes back empty. The
+// name and club are already known from the link, so the screen never flashes
+// blank — only the body waits, and only the body admits defeat.
+function PlayerShell({ name, club, looking, failed, notes, onRetry, photo, position, shirt }: {
+  name: string; club: string; looking: boolean; failed?: string; notes?: string; onRetry?: () => void;
+  photo?: string; position?: string; shirt?: string;
+}) {
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ name: string; teamId: string; num?: string; pos?: string }>();
-  const slot = { num: params.num ? parseInt(String(params.num)) : null, pos: params.pos ? String(params.pos) : null };
-  const p = playerProfile(String(params.name), String(params.teamId), slot);
   const t = useTheme();
   const styles = useMemo(() => makeStyles(t), [t]);
-
-  const { width } = useWindowDimensions();
-  const pagerRef = useRef<ScrollView>(null);
-  const [tab, setTab] = useState('overview');
-
-  const tabDefs = [{ id: 'overview', label: 'Overview' }];
-  if (p.hasCareer) tabDefs.push({ id: 'career', label: 'Career' });
-  if (p.transferHistory.length) tabDefs.push({ id: 'transfers', label: 'Transfers' });
-  const tabIds = tabDefs.map((tb) => tb.id);
-
-  const goToTab = (id: string) => {
-    const i = tabIds.indexOf(id);
-    if (i < 0) return;
-    setTab(id);
-    pagerRef.current?.scrollTo({ x: i * width, animated: true });
-  };
-  const onPageScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const i = Math.round(e.nativeEvent.contentOffset.x / width);
-    const id = tabIds[i];
-    if (id && id !== tab) setTab(id);
-  };
-
-  const renderTab = (id: string) => {
-    if (id === 'overview') {
-      return (
-        <>
-          <Card style={styles.infoGrid}>
-            <Info label="Age" value={String(p.age)} />
-            <Info label="Nationality" value={String(p.nat)} />
-            <Info label="Height" value={String(p.height)} />
-            <Info label={String(p.factALabel)} value={String(p.factAValue)} />
-            <Info label={String(p.factBLabel)} value={String(p.factBValue)} />
-            <Info label="Avg rating" value={String(p.rating)} valueColor={t.green} valueFont={fonts.condBold} valueSize={18} />
-          </Card>
-
-          <View>
-            <SectionLabel style={{ marginBottom: 8 }}>Season 25/26</SectionLabel>
-            <StatCards cards={p.cards as any} />
-          </View>
-
-          <Card style={styles.listCard}>
-            <SectionLabel style={{ marginBottom: 6 }}>Last matches</SectionLabel>
-            {p.recent.map((r: any, i: number) => (
-              <Pressable key={i} style={[styles.recRow, i === p.recent.length - 1 && { borderBottomWidth: 0 }]} onPress={() => go(r.nav)}>
-                <Avatar size={26} color={r.oppColor} label={r.oppShort} fontSize={8} />
-                <View style={{ flex: 1 }}>
-                  <View style={styles.recTop}>
-                    <Text style={styles.oppName}>{r.opp}</Text>
-                    {r.motm ? <View style={styles.starMan}><Text style={styles.starManTxt}>Star man</Text></View> : null}
-                  </View>
-                  <Text style={styles.meta}>{r.comp} · {r.minutes}</Text>
-                  {r.hasMarks ? (
-                    <View style={styles.marks}>
-                      {r.marks.map((mk: any, j: number) => (
-                        <View key={j} style={styles.mark}>
-                          {mk.kind === 'goal' ? (
-                            <MaterialCommunityIcons name="soccer" size={13} color="#0B1626" />
-                          ) : mk.kind === 'assist' ? (
-                            <AssistBoot size={15} />
-                          ) : (
-                            <View style={[mk.shape === 'card' ? styles.markCard : styles.markDot, { backgroundColor: mk.color }]} />
-                          )}
-                          <Text style={styles.markLabel}>{mk.label}</Text>
-                        </View>
-                      ))}
-                    </View>
-                  ) : null}
-                  {r.quiet ? <Text style={styles.quiet}>No goal involvement</Text> : null}
-                </View>
-                <Text style={styles.scoreBig}>{r.score}</Text>
-                <RatingChip value={r.rating} bg={r.ratingBg} fontSize={15} />
-              </Pressable>
-            ))}
-          </Card>
-        </>
-      );
-    }
-    if (id === 'career') {
-      return (
-        <Card style={{ paddingHorizontal: 14, paddingTop: 14, paddingBottom: 12 }}>
-          <SectionLabel style={{ marginBottom: 10 }}>Career history</SectionLabel>
-          <View style={styles.seasonHead}>
-            <Text style={[styles.seasonHeadCell, { flex: 1 }]}>Season</Text>
-            {p.seasonCols.map((c: string) => <Text key={c} style={[styles.seasonHeadCell, styles.seasonCell]}>{c}</Text>)}
-          </View>
-          {p.seasons.map((s: any, i: number) => (
-            <View key={i} style={[styles.seasonRow, i === p.seasons.length - 1 && { borderBottomWidth: 0 }]}>
-              <View style={styles.seasonLeft}>
-                <Avatar size={22} color={s.clubColor} label={s.clubShort} fontSize={7.5} />
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <View style={styles.seasonYearRow}>
-                    <Text style={styles.seasonYear}>{s.year}</Text>
-                    {s.current ? <View style={styles.nowDot} /> : null}
-                  </View>
-                  <Text style={styles.seasonClub} numberOfLines={1}>{s.club}</Text>
-                </View>
-              </View>
-              {s.cells.map((v: any, j: number) => (
-                <Text
-                  key={j}
-                  style={[
-                    styles.seasonVal, styles.seasonCell,
-                    j === 1 && { color: t.accent },
-                    j === 3 && v > 0 && { color: '#D9A400' },
-                    j === 4 && v > 0 && { color: '#E0483E' },
-                  ]}
-                >{v}</Text>
-              ))}
-            </View>
-          ))}
-        </Card>
-      );
-    }
-    if (id === 'transfers') {
-      return (
-        <Card style={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 }}>
-          <SectionLabel style={{ marginBottom: 8 }}>Transfer history</SectionLabel>
-          {p.transferHistory.map((tr: any, i: number) => (
-            <View key={i} style={[styles.trRow, i === p.transferHistory.length - 1 && { borderBottomWidth: 0 }]}>
-              <Text style={styles.trYear}>{tr.year}</Text>
-              <View style={styles.trMove}>
-                <Text style={styles.trFrom} numberOfLines={1}>{tr.from}</Text>
-                <Text style={styles.trArrow}>→</Text>
-                <Text style={styles.trTo} numberOfLines={1}>{tr.to}</Text>
-              </View>
-              <Text style={styles.trFee}>{tr.fee}</Text>
-            </View>
-          ))}
-        </Card>
-      );
-    }
-    return null;
-  };
-
   return (
     <View style={styles.root}>
-      <LinearGradient colors={[t.headerA, t.headerB, t.headerB]} locations={[0, 0.6, 1]} start={{ x: 0.1, y: 0 }} end={{ x: 0.9, y: 1 }} style={{ paddingTop: insets.top + 10, paddingHorizontal: 16, paddingBottom: 20 }}>
-        <DecorCircles />
+      <LinearGradient
+        colors={[t.headerA, t.headerB, t.headerB]}
+        locations={[0, 0.6, 1]}
+        start={{ x: 0.1, y: 0 }}
+        end={{ x: 0.9, y: 1 }}
+        style={{ paddingTop: insets.top + 10, paddingHorizontal: 16, paddingBottom: 20 }}
+      >
         <View style={styles.topRow}>
           <BackButton />
-          <Text style={styles.eyebrow}>Player profile</Text>
-          <Star size={22} color="rgba(255,255,255,0.8)" />
+          <View style={{ flex: 1 }} />
         </View>
         <View style={styles.idRow}>
-          <View style={styles.photo}><Stripe a="rgba(255,255,255,0.18)" b="rgba(255,255,255,0.08)" step={12} label="photo" labelColor="rgba(255,255,255,0.7)" /></View>
+          {/* The lineup already had a photo, a shirt number and a position. They
+              travel with the tap, so the header is complete from the first frame
+              and only the body below it is waiting. */}
+          <View style={styles.photo}>
+            {photo ? <Image source={{ uri: photo }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : <MaterialCommunityIcons name="account" size={40} color="rgba(255,255,255,0.35)" />}
+          </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.name}>{p.name}</Text>
-            <Pressable style={styles.teamRow} onPress={() => go(p.teamNav)}>
-              <Avatar size={20} color={p.teamColor} label={p.teamShort} fontSize={7} />
-              <Text style={styles.teamName}>{p.teamName}</Text>
-              <Text style={styles.num}>· #{p.num}</Text>
-            </Pressable>
-            <Text style={styles.pos}>{p.pos}</Text>
+            <Text style={styles.name}>{name}</Text>
+            {club ? (
+              <Text style={styles.club}>
+                {[club, shirt ? `#${shirt}` : ''].filter(Boolean).join('  ·  ')}
+              </Text>
+            ) : null}
+            {position ? <Text style={styles.pos}>{position}</Text> : null}
           </View>
         </View>
       </LinearGradient>
 
-      <UnderlineTabs tabs={tabDefs} active={tab} onSelect={goToTab} />
-
-      <ScrollView
-        ref={pagerRef}
-        horizontal
-        pagingEnabled
-        showsHorizontalScrollIndicator={false}
-        onScroll={onPageScroll}
-        scrollEventThrottle={16}
-        style={{ flex: 1 }}
-      >
-        {tabDefs.map((tb) => (
-          <ScrollView key={tb.id} style={{ width }} showsVerticalScrollIndicator={false} contentContainerStyle={[styles.body, { paddingBottom: 28 }]}>
-            {renderTab(tb.id)}
-          </ScrollView>
-        ))}
-      </ScrollView>
-    </View>
-  );
-}
-
-function Info({ label, value, valueColor, valueFont, valueSize }: { label: string; value: string; valueColor?: string; valueFont?: string; valueSize?: number }) {
-  const t = useTheme();
-  return (
-    <View style={{ width: '50%', paddingRight: 8, marginBottom: 12 }}>
-      <Text style={{ fontSize: 10.5, letterSpacing: 0.8, textTransform: 'uppercase', color: t.mute, fontFamily: fonts.medium }}>{label}</Text>
-      <Text style={[{ fontSize: 13.5, fontFamily: fonts.semibold, color: valueColor ?? t.text, marginTop: 1 }, valueFont ? { fontFamily: valueFont } : null, valueSize ? { fontSize: valueSize } : null]}>{value}</Text>
+      {looking ? (
+        <PlayerSkeleton />
+      ) : (
+        // A short, plain state — not the lookup's own diagnostics. What each
+        // directory answered is kept for development builds only.
+        <View style={styles.state}>
+          <MaterialCommunityIcons name={failed ? 'wifi-off' : 'account-outline'} size={36} color={t.mute} />
+          <Text style={styles.stateTitle}>{failed ? "Couldn't load this player" : 'No player profile'}</Text>
+          <Text style={styles.stateSub}>{failed ? 'Check your connection and try again.' : `We don't have details for ${name || 'this player'} yet.`}</Text>
+          {failed && onRetry ? (
+            <Pressable onPress={onRetry} style={[styles.retry, { backgroundColor: t.accent }]}>
+              <Text style={[styles.retryTxt, { color: t.onAccent }]}>Try again</Text>
+            </Pressable>
+          ) : null}
+          {__DEV__ && notes ? <Text style={styles.notes}>{notes}</Text> : null}
+        </View>
+      )}
     </View>
   );
 }
 
 const makeStyles = (t: Theme) => StyleSheet.create({
+  state: { alignItems: 'center', paddingVertical: 56, paddingHorizontal: 32, gap: 6 },
+  stateTitle: { color: t.text, fontSize: 16, fontFamily: fonts.semibold, marginTop: 8 },
+  stateSub: { color: t.mute, fontSize: 13, fontFamily: fonts.regular, textAlign: 'center' },
+  retry: { marginTop: 14, paddingHorizontal: 22, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  retryTxt: { fontSize: 14, fontFamily: fonts.semibold },
   root: { flex: 1, backgroundColor: t.bg },
-  topRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 16 },
-  eyebrow: { flex: 1, color: 'rgba(255,255,255,0.6)', fontSize: 11, letterSpacing: 1, textTransform: 'uppercase', fontFamily: fonts.medium },
+  topRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 },
+  eyebrow: { flex: 1, color: 'rgba(255,255,255,0.6)', fontSize: 11, letterSpacing: 0.4, textTransform: 'uppercase', fontFamily: fonts.medium },
+  name: { color: '#fff', fontFamily: fonts.bold, fontSize: 22, letterSpacing: -0.3, lineHeight: 27 },
+  club: { color: 'rgba(255,255,255,0.7)', fontSize: 13, fontFamily: fonts.semibold, marginTop: 4 },
+  pos: { color: 'rgba(255,255,255,0.55)', fontSize: 12, fontFamily: fonts.regular, marginTop: 3 },
   idRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  photo: { width: 76, height: 76, borderRadius: 38, overflow: 'hidden', borderWidth: 3, borderColor: 'rgba(255,255,255,0.14)' },
-  name: { color: '#fff', fontFamily: fonts.condBold, fontSize: 30, textTransform: 'uppercase', letterSpacing: 0.4, lineHeight: 31 },
-  teamRow: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 6 },
-  teamName: { color: 'rgba(255,255,255,0.85)', fontSize: 12.5, fontFamily: fonts.semibold },
-  num: { color: 'rgba(255,255,255,0.45)', fontSize: 12, fontFamily: fonts.regular },
-  pos: { color: 'rgba(255,255,255,0.6)', fontSize: 11.5, marginTop: 3, fontFamily: fonts.regular },
-  body: { padding: 14, gap: 12 },
-  infoGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 16, paddingTop: 14, paddingBottom: 2 },
-  infoLabel: { fontSize: 10.5, letterSpacing: 0.8, textTransform: 'uppercase', color: t.mute, fontFamily: fonts.medium },
-  infoValue: { fontSize: 13.5, fontFamily: fonts.semibold, color: t.text, marginTop: 1 },
-  attrTop: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 5 },
-  attrLabel: { fontSize: 12, color: t.sub, fontFamily: fonts.regular },
-  attrVal: { fontFamily: fonts.condBold, fontSize: 15, color: t.text },
-  attrTrack: { height: 6, borderRadius: 3, backgroundColor: '#F1F4F9', overflow: 'hidden' },
-  attrFill: { height: '100%', borderRadius: 3, backgroundColor: t.accent },
-  listCard: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 },
-  recRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: t.surface },
-  recTop: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  oppName: { fontSize: 12.5, fontFamily: fonts.semibold, color: t.text },
-  starMan: { backgroundColor: '#FDF3D6', paddingHorizontal: 5, paddingVertical: 2, borderRadius: 4 },
-  starManTxt: { color: '#8A6100', fontSize: 8.5, fontFamily: fonts.bold, letterSpacing: 0.4, textTransform: 'uppercase' },
-  meta: { fontSize: 10.5, color: t.mute, fontFamily: fonts.regular },
-  marks: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 5 },
-  mark: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  markDot: { width: 9, height: 9, borderRadius: 4.5 },
-  markCard: { width: 7, height: 10, borderRadius: 2 },
-  markLabel: { fontSize: 10.5, fontFamily: fonts.semibold, color: t.sub },
-  quiet: { fontSize: 10.5, color: '#C0C8D4', marginTop: 4, fontFamily: fonts.regular },
-  scoreBig: { fontFamily: fonts.condBold, fontSize: 16, color: t.text },
-  seasonHead: { flexDirection: 'row', alignItems: 'center', paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: '#F0F3F8' },
-  seasonHeadCell: { fontSize: 10, fontFamily: fonts.semibold, letterSpacing: 0.3, textTransform: 'uppercase', color: t.mute },
-  seasonCell: { width: 30, textAlign: 'center' },
-  seasonLeft: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  seasonRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: t.surface },
-  seasonYearRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  seasonYear: { fontSize: 13, fontFamily: fonts.semibold, color: t.text, fontVariant: ['tabular-nums'] },
-  nowDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: t.green },
-  seasonClub: { fontSize: 10.5, color: t.mute, fontFamily: fonts.regular, marginTop: 1 },
-  seasonVal: { fontFamily: fonts.condBold, fontSize: 15, color: t.text, fontVariant: ['tabular-nums'] },
-  trRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: t.surface },
-  trYear: { width: 34, fontSize: 12.5, fontFamily: fonts.bold, color: t.mute, fontVariant: ['tabular-nums'] },
-  trMove: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
-  trFrom: { flexShrink: 1, fontSize: 12.5, fontFamily: fonts.medium, color: t.sub },
-  trArrow: { fontSize: 13, color: t.mute },
-  trTo: { flexShrink: 1, fontSize: 12.5, fontFamily: fonts.semibold, color: t.text },
-  trFee: { fontFamily: fonts.condBold, fontSize: 14, color: t.accent },
+  photo: { width: 76, height: 76, borderRadius: 38, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: 'rgba(255,255,255,0.14)', backgroundColor: 'rgba(255,255,255,0.10)' },
+  body: { padding: 14 },
+  emptyCard: { paddingHorizontal: 16, paddingVertical: 18 },
+  emptyTitle: { fontSize: 14, fontFamily: fonts.semibold, color: t.text, marginBottom: 6 },
+  notes: { fontSize: 11, color: t.mute, fontFamily: fonts.regular, lineHeight: 17, marginTop: 12, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: t.surface },
+  emptyTxt: { fontSize: 13, color: t.mute, fontFamily: fonts.regular, lineHeight: 19 },
 });

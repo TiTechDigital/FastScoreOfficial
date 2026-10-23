@@ -12,9 +12,11 @@
 //
 // Docs: https://sports.bzzoiro.com/docs/football/  •  schema: /api/schema/
 
+import { kickoffText } from './status';
 import { arrangeXI, fixText, type Sec } from './espn';
 import type { Nav } from './nav';
 import type { TimelineRow, TableRowVM } from './logic';
+import { ratingScale } from './rating';
 
 export const BZZ_BASE = 'https://sports.bzzoiro.com';
 // NOTE: same caveat as the other keys in config.ts — anything in the app bundle
@@ -72,7 +74,7 @@ export const BZZ_LEAGUE: Record<string, number> = {
 // Leagues that split a year into two tournaments — try both ids when joining.
 const ALT_LEAGUE: Record<string, number[]> = { 'mex.1': [19, 20] };
 
-// --- team-name matching -------------------------------------------------------
+// team-name matching
 
 // The two providers name clubs differently — "Vålerenga" vs "Vålerenga IF",
 // "Tromso" vs "Tromsø IL", "Athletico Paranaense" vs "Athletico". Compare on a
@@ -91,6 +93,33 @@ const NOISE = /\b(fc|afc|cf|sc|if|ik|bk|fk|sk|vfl|vfb|tsv|sv|fsv|rb|cd|ud|sd|rcd
 const normCache = new Map<string, string>();
 const MAX_NORM = 4000;
 
+/**
+ * A club key that keeps what normTeam deliberately throws away.
+ *
+ * normTeam strips the legal form — FC, SC, CF — because that is what pairs one
+ * feed's "Vålerenga" with another's "Vålerenga IF". For matching a club across
+ * feeds that is exactly right. For *storing* something about a club it is wrong,
+ * because "FC Barcelona" and "Barcelona SC" both come out as "barcelona", and
+ * two clubs sharing one cache entry means the Ecuadorian club wearing the
+ * Spanish one's badge.
+ *
+ * So anything cached per club is keyed with this instead: the same normalisation
+ * without the stripping. Two spellings of one club can end up as two entries,
+ * which costs a second lookup and nothing else; two clubs can no longer end up
+ * as one.
+ */
+export function clubKey(s: string): string {
+  return fixText(s)
+    .toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/ø/g, 'o').replace(/æ/g, 'ae').replace(/å/g, 'a').replace(/ß/g, 'ss')
+    .replace(/ł/g, 'l').replace(/đ/g, 'd').replace(/ð/g, 'd').replace(/þ/g, 'th')
+    .replace(/ħ/g, 'h').replace(/ı/g, 'i').replace(/œ/g, 'oe')
+    .replace(/[^a-z0-9 ]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export function normTeam(s: string): string {
   const hit = normCache.get(s);
   if (hit !== undefined) return hit;
@@ -100,8 +129,20 @@ export function normTeam(s: string): string {
   return out;
 }
 
+// English (and other) exonyms for a club's home city, folded to the form the
+// rest of the feeds use, so one source's "FC Cologne" pairs with another's "1. FC
+// Köln" and "Borussia M'gladbach" with "Borussia Mönchengladbach". Gladbach
+// spellings are all unified. Only unambiguous football ones — a wrong fold here
+// would merge two different clubs.
+const EXONYM: [RegExp, string][] = [
+  [/\b(monchengladbach|moenchengladbach|mgladbach)\b/g, 'gladbach'],
+  [/\bcologne\b/g, 'koln'],
+  [/\bmunich\b/g, 'munchen'],
+  [/\bseville\b/g, 'sevilla'],
+];
+
 function normOf(s: string): string {
-  return fixText(s)
+  let out = fixText(s)
     .toLowerCase()
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '') // strip combining accents
     // Letters NFD does not decompose because the stroke or bar is part of the
@@ -110,7 +151,9 @@ function normOf(s: string): string {
     .replace(/ø/g, 'o').replace(/æ/g, 'ae').replace(/å/g, 'a').replace(/ß/g, 'ss')
     .replace(/ł/g, 'l').replace(/đ/g, 'd').replace(/ð/g, 'd').replace(/þ/g, 'th')
     .replace(/ħ/g, 'h').replace(/ı/g, 'i').replace(/œ/g, 'oe')
-    .replace(/[^a-z0-9 ]/g, ' ')
+    .replace(/[^a-z0-9 ]/g, ' ');
+  for (const [re, to] of EXONYM) out = out.replace(re, to);
+  return out
     .replace(NOISE, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -118,6 +161,18 @@ function normOf(s: string): string {
 // Tokens of 3+ chars — drops the bits one provider includes and the other
 // doesn't ("08" in "Sarpsborg 08", "IL" in "Tromsø IL", "de" in "de San Luis").
 const tokensOf = (s: string) => normTeam(s).split(' ').filter((w) => w.length >= 3);
+
+/**
+ * The club name to *search* with, as opposed to the one to compare with.
+ *
+ * Every directory's search is literal: "CA Osasuna" and "Leixões SC" return
+ * nothing at all from FotMob and from ESPN, while "Osasuna" and "Leixoes" return
+ * the club at the top of both. normTeam is not enough on its own — it strips the
+ * suffixes it knows ("SC", "FC") but leaves the short prefixes it does not
+ * ("CA", "SV", "AS"), and those are exactly as fatal to a search. The tokens the
+ * matcher already ignores are the ones a query is better off without.
+ */
+export const searchName = (s: string): string => tokensOf(s).join(' ');
 
 // Confidence that two names are the same club. Token-set based rather than
 // substring based — plain `includes` would match "mg" inside "flamengo".
@@ -139,6 +194,96 @@ export function matchScore(a: string, b: string): number {
   return 0;
 }
 export const sameTeam = (a: string, b: string) => matchScore(a, b) > 0;
+// City names, in the two forms the providers disagree about.
+//
+// ESPN and the fixture feeds write the English exonym; FotMob's directory indexes
+// the local name only. So "Rapid Vienna" and "Rapid Wien" are the same club and
+// score zero against each other, and worse, searching the English name returns
+// no teams whatsoever — Rapid Vienna, Austria Vienna and every club in a city
+// with an English name were unfindable, which cost them their squad, table,
+// transfers and honours.
+//
+// This is not fuzziness; it is a fixed, short list of translations, and treating
+// the two forms as equal is exact rather than speculative.
+//
+// Deliberately only cities. Matching on a shared "Villa" would join Villa San
+// Carlos to Aston Villa, which is the sort of confident wrong answer the
+// matching in this file spends most of its length avoiding.
+const CITY_ALIASES: [RegExp, string][] = [
+  [/\bvienna\b/g, 'wien'], [/\bmunich\b/g, 'munchen'], [/\bcologne\b/g, 'koln'],
+  [/\bprague\b/g, 'praha'], [/\bcopenhagen\b/g, 'kobenhavn'], [/\blisbon\b/g, 'lisboa'],
+  [/\bmilan\b/g, 'milano'], [/\bturin\b/g, 'torino'], [/\brome\b/g, 'roma'],
+  [/\bgenoa\b/g, 'genova'], [/\bseville\b/g, 'sevilla'], [/\bathens\b/g, 'athina'],
+  [/\bmoscow\b/g, 'moskva'], [/\bwarsaw\b/g, 'warszawa'], [/\bbucharest\b/g, 'bucuresti'],
+  [/\bbelgrade\b/g, 'beograd'], [/\bgeneva\b/g, 'geneve'], [/\bbrussels\b/g, 'brussel'],
+  [/\bantwerp\b/g, 'antwerpen'], [/\bthe hague\b/g, 'den haag'], [/\bflorence\b/g, 'fiorentina'],
+  [/\bnaples\b/g, 'napoli'], [/\bvenice\b/g, 'venezia'], [/\bzurich\b/g, 'zuerich'],
+  [/\bgothenburg\b/g, 'goteborg'], [/\bnuremberg\b/g, 'nurnberg'], [/\bhanover\b/g, 'hannover'],
+  [/\bsalonika\b/g, 'thessaloniki'], [/\bsaloniki\b/g, 'thessaloniki'], [/\bkiev\b/g, 'kyiv'],
+  // Not cities but the same kind of fact: a club whose name is itself translated,
+  // where the two forms share no word at all and no amount of scoring can join
+  // them. Kept to cases with one unambiguous answer.
+  [/\bred star\b/g, 'crvena zvezda'], [/\bolympiakos\b/g, 'olympiacos'],
+  [/\bsparta prague\b/g, 'sparta praha'],
+];
+
+/** A club name with its city written the way the local directory writes it. */
+export const localised = (s: string): string =>
+  CITY_ALIASES.reduce((out, [re, to]) => out.replace(re, to), s);
+
+/**
+ * How alike two club names are, allowing for the English/local city split.
+ *
+ * Kept beside matchScore rather than folded into it: the cross-source fixture
+ * merge is tuned around matchScore's exact behaviour, and this is only ever
+ * wanted when naming a club to a directory.
+ */
+export function clubScore(a: string, b: string): number {
+  const x = normTeam(a), y = normTeam(b);
+  if (!x || !y) return 0;
+  return Math.max(matchScore(x, y), matchScore(localised(x), localised(y)));
+}
+
+// Tokens of 3+ characters — the same ones matchScore compares.
+const bigTokens = (s: string) => normTeam(s).split(' ').filter((w) => w.length >= 3);
+
+/**
+ * The same club, where one side writes its name longer than the other.
+ *
+ * matchScore compares whole tokens, so "Newells Old Boys" against "Newell's Old
+ * Boys" agrees about two words of three and disagrees about the club, and
+ * "Internazionale" against "Inter" shares nothing at all.
+ *
+ * The rule is deliberately narrow: the same number of tokens, in order, each one
+ * a prefix of its counterpart from at least three characters. That accepts an
+ * abbreviation, a possessive and a local long form, and refuses everything else —
+ * in particular it refuses a name with a token the other lacks, which is what
+ * tells "Fortaleza CEIF" of Colombia from "Fortaleza" of Brazil. Scored at the
+ * floor, so a real token match always outranks it.
+ */
+export function clubPrefixScore(a: string, b: string): number {
+  const A = bigTokens(a);
+  const B = bigTokens(b);
+  if (!A.length || A.length !== B.length) return 0;
+  for (let i = 0; i < A.length; i++) {
+    const [short, long] = A[i].length <= B[i].length ? [A[i], B[i]] : [B[i], A[i]];
+    if (short.length < 3 || !long.startsWith(short)) return 0;
+  }
+  return 50;
+}
+
+/**
+ * How alike two club names are, prefix spellings included.
+ *
+ * This is the one every directory lookup should be using. It lived in
+ * data/team.ts, where only the club page could reach it — so the player resolver
+ * scored "Internazionale" against FotMob's "Inter" with clubScore alone, got 40,
+ * and rejected every Inter player there is on the strength of a club mismatch
+ * that was not one.
+ */
+export const clubNameScore = (a: string, b: string): number =>
+  Math.max(clubScore(a, b), clubPrefixScore(a, b), clubPrefixScore(localised(normTeam(a)), localised(normTeam(b))));
+
 
 // How well one fixture matches another, for the cross-source lookups that let a
 // detail screen borrow from a provider that did not list it.
@@ -189,7 +334,7 @@ export function bestMatch(name: string, candidates: string[]): number {
 const ymdDash = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-// --- event join ---------------------------------------------------------------
+// event join
 
 type BzzEvent = {
   id: number; home_team: string; away_team: string;
@@ -270,7 +415,7 @@ export async function bzzForm(espnLeague: string): Promise<BzzForm[]> {
   }
 }
 
-// --- standings for any competition, not just the mapped ones -----------------
+// standings for any competition, not just the mapped ones
 //
 // The Table tab used to exist only where ESPN publishes standings, which is its
 // own soccer catalogue and nothing else — every competition off that list opened
@@ -446,6 +591,11 @@ function statusLabel(e: BzzEventRow): { live: boolean; label: string } {
   }
   if (DONE_STATUS.test(e.status)) return { live: false, label: 'FT' };
   const d = new Date(e.event_date);
+  // An unparseable date is not 00:00 and it is certainly not "NaN:NaN", which is
+  // what getHours() on an Invalid Date renders into the time column. A feed that
+  // filed no kick-off gets an empty label, which every status helper downstream
+  // (started/finished/notStarted in data/day.ts) already reads as "unknown".
+  if (!isFinite(d.getTime())) return { live: false, label: '' };
   return { live: false, label: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` };
 }
 
@@ -585,7 +735,8 @@ function statsFrom(raw: any): { groups: { title: string; rows: BzzStatRow[] }[];
   return { groups, possHome, possAway: 100 - possHome };
 }
 
-const ratingBg = (v: number) => (v >= 7.5 ? '#1F9D55' : v >= 6.5 ? '#3D7EDB' : v >= 6 ? '#8892A4' : '#E0483E');
+// One scale for the whole app (data/rating.ts).
+const ratingBg = ratingScale;
 
 function cancelledGoalDetail(goalType: string, reason: string): string | undefined {
   const raw = `${goalType || ''} ${reason || ''}`.trim();
@@ -673,7 +824,7 @@ function lineupFrom(
     return {
       x, y, num: Number(p.jersey_number) || i + 1, name, pos: String(p.position || ''),
       rating: st.rating ? st.rating.toFixed(1) : '–', ratingBg: ratingBg(st.rating || 0),
-      nav: { type: 'player', name, teamId: teamKey, num: Number(p.jersey_number) || null, pos: String(p.position || '') } as Nav,
+      nav: { type: 'player', name, teamId: teamKey, num: Number(p.jersey_number) || null, pos: String(p.position || ''), country: fixText(p.country || p.nationality || '') } as Nav,
       goals: st.goals, assists: st.assists, subOff: !!off, subMin: off ? off.min : null,
     };
   });
@@ -682,6 +833,34 @@ function lineupFrom(
     return { num: String(p.jersey_number || ''), name: fixText(p.short_name || p.name), subOn: !!on, subMin: on ? on.min : null };
   });
   return { formation, xi, bench };
+}
+
+// The cheap per-fixture read, the same shape espnPulse()/fmbPulse() return.
+//
+// Bzzoiro is the fourth source in the Home union and owns competitions the other
+// three never index, so a followed team playing in one of them had nothing
+// watching it: data/starwatch.ts could not address a `bzz:` row at all and its
+// goals, kick-off and full time all went unannounced. The single-event resource
+// is the one to poll rather than the live list, because a fixture only appears in
+// the live list while it is running — and "was not live, now is" and "was live,
+// now is not" are exactly the two transitions the alerts are read off.
+export async function bzzPulse(
+  eventId: string,
+  ttl = 4_000
+): Promise<{ score: string; minute: number | null; live: boolean; label: string } | null> {
+  try {
+    const ev = await bzzGet<any>(`/api/v2/events/${eventId}/`, ttl);
+    if (!ev?.id) return null;
+    const s = statusLabel(ev);
+    return {
+      score: `${ev.home_score ?? ''}-${ev.away_score ?? ''}`,
+      minute: s.live ? ev.current_minute ?? null : null,
+      live: s.live,
+      label: s.label,
+    };
+  } catch {
+    return null;
+  }
 }
 
 // Full detail for one Bzzoiro event. Each sub-resource is optional — a match
@@ -729,10 +908,14 @@ export async function bzzMatch(eventId: string): Promise<BzzMatchView> {
   const progress = DONE_STATUS.test(ev.status) ? 100 : sched ? 0 : Math.min(100, Math.round(((minute || 0) / 90) * 100));
 
   const info: { label: string; value: string }[] = [];
-  if (ev.event_date) info.push({ label: 'Kick-off', value: new Date(ev.event_date).toLocaleString() });
+  // toLocaleString() on an unparseable date renders the literal string
+  // "Invalid Date" into the Match info card. A truthy event_date is not a valid
+  // one, so the row is only added once it parses.
+  const evAt = ev.event_date ? new Date(ev.event_date) : null;
+  if (evAt && isFinite(evAt.getTime())) info.push({ label: 'Kick-off', value: kickoffText(evAt) });
   if (lm) info.push({ label: 'Competition', value: `${lm.name} · ${lm.country}` });
   if (ev.round_name || ev.round_number) info.push({ label: 'Round', value: fixText(ev.round_name) || `Round ${ev.round_number}` });
-  if (ev.attendance) info.push({ label: 'Attendance', value: String(ev.attendance) });
+  if (ev.attendance) info.push({ label: 'Attendance', value: String(ev.attendance).replace(/\B(?=(\d{3})+(?!\d))/g, ',') });
   if (ev.home_score_ht != null && ev.away_score_ht != null && !sched) {
     info.push({ label: 'Half time', value: `${ev.home_score_ht} – ${ev.away_score_ht}` });
   }
@@ -760,6 +943,48 @@ export async function bzzMatch(eventId: string): Promise<BzzMatchView> {
     kickoff: ev.event_date || '',
     coachHome, coachAway,
   };
+}
+
+export type AddedTime = { first: number | null; second: number | null };
+
+/**
+ * The added time the fourth official held up, per half — "+5" at 90'.
+ *
+ * Bzzoiro is the one source here that publishes the board itself, as an
+ * `injuryTime` incident ({ type: 'injuryTime', length: 5, minute: 90 }). ESPN's
+ * "90'+2'" and FotMob's running clock only say how far into it the match has
+ * gone, which is why the header used to show "+1" first and creep upwards.
+ *
+ * The fixture is found the way the assists are, through the league mapping, and
+ * failing that among Bzzoiro's live events by club names and kick-off.
+ */
+export async function bzzAddedTime(espnLeague: string, kickoff: Date | null, homeName: string, awayName: string): Promise<AddedTime> {
+  const none: AddedTime = { first: null, second: null };
+  try {
+    let id: number | null = null;
+    if (kickoff && espnLeague) id = (await findEvent(espnLeague, kickoff, homeName, awayName).catch(() => null))?.id ?? null;
+    if (!id) {
+      let best = 0;
+      for (const e of await bzzLiveEvents()) {
+        const s = pairScore(homeName, awayName, e.home_team, e.away_team, minutesApart(kickoff, e.event_date));
+        if (s > best) { best = s; id = e.id; }
+      }
+    }
+    if (!id) return none;
+    const inc = await bzzGet<any>(`/api/v2/events/${id}/incidents/`, 15_000);
+    const out = { ...none };
+    for (const i of inc?.incidents || []) {
+      const len = Number(i?.length), at = Number(i?.minute);
+      if (i?.type !== 'injuryTime' || !(len > 0)) continue;
+      // Extra time's own boards (105', 120') are left out: the header only
+      // speaks for the two halves.
+      if (at <= 45) out.first = len;
+      else if (at <= 90) out.second = len;
+    }
+    return out;
+  } catch {
+    return none;
+  }
 }
 
 // Assists for an ESPN fixture. ESPN's keyEvents usually list only the scorer,

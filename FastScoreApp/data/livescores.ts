@@ -41,6 +41,15 @@ export type LiveScore = {
   // Set for a few seconds after this row's score moved, so the row can light up
   // the side that scored. Null the rest of the time.
   flash: 'home' | 'away' | null;
+  /**
+   * When that flash was lit, ms. Per row, because the expiry is per row.
+   *
+   * There used to be one timer for the whole list, reset by every goal anywhere
+   * in it — so on a Saturday evening a row lit at 8:01 was still lit at 8:03,
+   * because other matches kept pushing the single deadline back, and then every
+   * flash on the page went out at once.
+   */
+  flashAt?: number;
 };
 
 // Two cadences, because the sources are three orders of magnitude apart in cost.
@@ -147,6 +156,14 @@ export function watchScores(
     };
   };
 
+  // The flash this row should still be showing. Carrying `before.flash` forward
+  // unconditionally is what let a light outlive its own deadline: every later
+  // observation of the same fixture copied it over again.
+  const carry = (before: LiveScore, now: number): Pick<LiveScore, 'flash' | 'flashAt'> =>
+    before.flash && now - (before.flashAt ?? 0) < FLASH_MS
+      ? { flash: before.flash, flashAt: before.flashAt }
+      : { flash: null, flashAt: undefined };
+
   // One observation of one fixture's score. `timeLabel` and `live` are optional:
   // the per-match Flashscore poll carries a score but no clock, and must not
   // blank the minute the day feeds put there.
@@ -172,6 +189,7 @@ export function watchScores(
     if (live === false) fast.delete(id);
     if (live === true) arm(id);
     const known = scoreOf(id);
+    const now = Date.now();
 
     const next: LiveScore = {
       // The board arbitrates: a provider reporting a lower total than the board
@@ -182,18 +200,13 @@ export function watchScores(
       awayRedCards: known?.awayRedCards ?? awayReds ?? before.awayRedCards,
       timeLabel: timeLabel ?? before.timeLabel,
       live: live ?? before.live,
-      flash: side || before.flash,
+      ...(side ? { flash: side, flashAt: now } : carry(before, now)),
     };
     const same = next.homeScore === before.homeScore && next.awayScore === before.awayScore
       && next.homeRedCards === before.homeRedCards && next.awayRedCards === before.awayRedCards
       && next.timeLabel === before.timeLabel && next.live === before.live && next.flash === before.flash;
     state.set(id, next);
-    if (side) {
-      // One shared timer clears every flash that is due, rather than one per
-      // scoring row — on a Saturday evening that is dozens of goals an hour.
-      clearTimeout(flashTimer);
-      flashTimer = setTimeout(clearFlashes, FLASH_MS);
-    }
+    if (side) scheduleFlashSweep();
     return !same;
   };
 
@@ -218,15 +231,39 @@ export function watchScores(
     );
   };
 
+  /**
+   * Put out the lights that are actually due, and come back for the next one.
+   *
+   * Still one timer rather than one per row — dozens of goals an hour would be
+   * dozens of timers — but it now clears each row on its own deadline and
+   * reschedules itself for the earliest flash still burning, instead of clearing
+   * the whole page whenever the last goal in the list happened to expire.
+   */
   const clearFlashes = () => {
     if (!alive) return;
+    const now = Date.now();
     let changed = false;
     for (const [id, v] of state) {
       if (!v.flash) continue;
-      state.set(id, { ...v, flash: null });
+      if (now - (v.flashAt ?? 0) < FLASH_MS) continue;
+      state.set(id, { ...v, flash: null, flashAt: undefined });
       changed = true;
     }
     if (changed) onPatch(new Map(state));
+    scheduleFlashSweep();
+  };
+
+  const scheduleFlashSweep = () => {
+    clearTimeout(flashTimer);
+    if (!alive) return;
+    const now = Date.now();
+    let soonest = Infinity;
+    for (const v of state.values()) {
+      if (!v.flash) continue;
+      soonest = Math.min(soonest, (v.flashAt ?? now) + FLASH_MS - now);
+    }
+    if (soonest === Infinity) return;
+    flashTimer = setTimeout(clearFlashes, Math.max(250, soonest));
   };
 
   // Which Flashscore fixture each live row is, for the rows Flashscore did not
@@ -303,15 +340,16 @@ export function watchScores(
     const sameScore = before.homeScore === s.home && before.awayScore === s.away;
     const sameReds = before.homeRedCards === s.homeRedCards && before.awayRedCards === s.awayRedCards;
     if (sameScore && sameReds && !s.scored) return;
+    const now = Date.now();
     state.set(id, {
       ...before,
       homeScore: s.home,
       awayScore: s.away,
       homeRedCards: s.homeRedCards ?? before.homeRedCards,
       awayRedCards: s.awayRedCards ?? before.awayRedCards,
-      flash: s.scored || before.flash
+      ...(s.scored ? { flash: s.scored, flashAt: now } : carry(before, now)),
     });
-    if (s.scored) { clearTimeout(flashTimer); flashTimer = setTimeout(clearFlashes, FLASH_MS); }
+    scheduleFlashSweep();
     onPatch(new Map(state));
   });
 

@@ -1,0 +1,26 @@
+name = "fastscore-proxy"
+main = "src/index.ts"
+compatibility_date = "2024-11-01"
+
+# Secrets are NOT set here — they would end up in source control. Set them once
+# per environment with wrangler (see README.md):
+#   wrangler secret put RAPIDAPI_KEY
+#   wrangler secret put APIFY_TOKEN
+#   wrangler secret put SOFA_APIFY_TOKEN
+#   wrangler secret put SDB_KEY
+#   wrangler secret put APP_TOKEN        # optional
+#
+# `workers_dev = true` gives the free *.workers.dev URL used as PROXY_BASE in the
+# app's data/config.ts until a custom domain is added.
+workers_dev = true
+
+# Persistent static-entity cache (players, teams, competitions, finished
+# matches, tables). Create it once and paste the id it prints:
+#   wrangler kv namespace create CACHE
+[[kv_namespaces]]
+binding = "CACHE"
+id = "68e002c72bfe4d8aa76452954f46bb27"
+
+# Keep the live feeds warm so the Home/Live tabs never cold-start.
+[triggers]
+crons = ["*/2 * * * *"]

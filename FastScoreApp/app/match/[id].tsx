@@ -1,9 +1,12 @@
-import { useMemo, useRef, useState } from 'react';
-import { View, Text, Pressable, ScrollView, StyleSheet, useWindowDimensions, NativeSyntheticEvent, NativeScrollEvent } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { View, Text, ScrollView, StyleSheet, useWindowDimensions, NativeSyntheticEvent, NativeScrollEvent } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import Pressable from '../../components/Pressable';
+import type { ScrollViewInstance } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import { BackButton, DecorCircles, UnderlineTabs, InfoRow } from '../../components/detail';
+import { BackButton, UnderlineTabs, InfoRow } from '../../components/detail';
 import { Card, SectionLabel, Avatar, RatingChip, StatBars, go } from '../../components/ui';
 import { Star } from '../../components/icons';
 import Timeline from '../../components/Timeline';
@@ -17,6 +20,29 @@ import EspnMatch from '../../components/EspnMatch';
 import BzzMatch from '../../components/BzzMatch';
 import { fonts } from '../../theme';
 import type { Theme } from '../../theme/theme';
+import { AdBanner } from '../../components/ads/HouseAd';
+import { ADS_ENABLED, noteMatchOpen } from '../../data/ads';
+import { admobModule } from '../../components/ads/provider';
+
+// Every match detail sits over a bottom-anchored ad. The provider screen keeps
+// flex:1 and the banner takes its own height under it — a detail screen has no
+// floating tab bar, so the foot of the screen is free for it.
+function MatchWithBanner({ children }: { children: React.ReactNode }) {
+  const t = useTheme();
+  const insets = useSafeAreaInsets();
+  // Advances the counter on open; on the way *out* (back to the list) an
+  // interstitial may show — capped hard in data/ads.ts, and a no-op under house.
+  useEffect(() => {
+    noteMatchOpen();
+    return () => { admobModule()?.showInterstitialIfReady(false); };
+  }, []);
+  return (
+    <View style={{ flex: 1, backgroundColor: t.bg }}>
+      <View style={{ flex: 1 }}>{children}</View>
+      {ADS_ENABLED ? <AdBanner style={{ paddingBottom: Math.max(insets.bottom, 6) }} /> : null}
+    </View>
+  );
+}
 
 // #RRGGBB → rgba(r,g,b,a)
 function hexA(hex: string, a: number): string {
@@ -33,7 +59,7 @@ export default function MatchScreen() {
   const [tab, setTab] = useState('summary');
 
   const { width } = useWindowDimensions();
-  const pagerRef = useRef<ScrollView>(null);
+  const pagerRef = useRef<ScrollViewInstance>(null);
   const t = useTheme();
   const styles = useMemo(() => makeStyles(t), [t]);
 
@@ -43,11 +69,11 @@ export default function MatchScreen() {
   // fills its gaps from the other two (see data/detail.ts).
   const rawId = String(id);
   if (rawId.startsWith('espn:') || rawId.startsWith('fmb:') || rawId.startsWith('fs:')) {
-    return <EspnMatch id={rawId} />;
+    return <MatchWithBanner><EspnMatch id={rawId} /></MatchWithBanner>;
   }
-  if (rawId.startsWith('bzz:')) return <BzzMatch id={rawId.slice(4)} />;
-  if (rawId.startsWith('api:')) return <ApiMatch id={rawId.slice(4)} />;
-  if (rawId.startsWith('sdb:')) return <SdbMatch id={rawId.slice(4)} />;
+  if (rawId.startsWith('bzz:')) return <MatchWithBanner><BzzMatch id={rawId.slice(4)} /></MatchWithBanner>;
+  if (rawId.startsWith('api:')) return <MatchWithBanner><ApiMatch id={rawId.slice(4)} /></MatchWithBanner>;
+  if (rawId.startsWith('sdb:')) return <MatchWithBanner><SdbMatch id={rawId.slice(4)} /></MatchWithBanner>;
 
   if (!m) return <View style={styles.root} />;
   const v = matchView(m, favCompIds);
@@ -69,10 +95,9 @@ export default function MatchScreen() {
     <View style={styles.root}>
         {/* Header (fixed) — blended team colours */}
         <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 12, backgroundColor: '#0B1626', overflow: 'hidden' }}>
-          <LinearGradient colors={[hexA(v.homeColor, 0.95), hexA(v.homeColor, 0)]} start={{ x: 0, y: 0 }} end={{ x: 0.85, y: 0.9 }} style={StyleSheet.absoluteFill} />
-          <LinearGradient colors={[hexA(v.awayColor, 0), hexA(v.awayColor, 0.95)]} start={{ x: 0.15, y: 0.1 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+          <LinearGradient colors={[hexA(v.homeColor, 0.45), hexA(v.homeColor, 0)]} start={{ x: 0, y: 0 }} end={{ x: 0.85, y: 0.9 }} style={StyleSheet.absoluteFill} />
+          <LinearGradient colors={[hexA(v.awayColor, 0), hexA(v.awayColor, 0.45)]} start={{ x: 0.15, y: 0.1 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
           <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(11,22,38,0.30)' }]} />
-          <DecorCircles />
           <View style={styles.compRow}>
             <BackButton />
             <Pressable style={{ flex: 1 }} onPress={() => go(v.compNav)}>
@@ -91,7 +116,7 @@ export default function MatchScreen() {
               <View style={[styles.statusPill, v.live ? { backgroundColor: t.live } : { backgroundColor: 'rgba(255,255,255,0.16)' }]}>
                 <Text style={styles.statusTxt}>{v.statusLabel}</Text>
               </View>
-              <Text style={styles.score}>{v.scoreText}</Text>
+              <Text style={styles.score} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{v.scoreText}</Text>
               <Text style={styles.subScore}>{v.subScore}</Text>
             </View>
             <Pressable style={styles.teamCol} onPress={() => go(v.awayNav)}>
@@ -148,8 +173,8 @@ export default function MatchScreen() {
           {/* SUMMARY — football */}
           {pageTab.id === 'summary' && v.isFootball ? (
             <View style={{ gap: 12 }}>
-              <Card style={{ paddingHorizontal: 14, paddingTop: 14, paddingBottom: 6 }}>
-                <SectionLabel style={{ marginBottom: 6 }}>Key moments</SectionLabel>
+              <Card style={{ paddingHorizontal: 8, paddingTop: 14, paddingBottom: 6 }}>
+                <SectionLabel style={{ marginBottom: 6, marginLeft: 6 }}>Key moments</SectionLabel>
                 <Timeline rows={v.timeline} liveMinute={v.live && v.isFootball ? (m.minute ?? null) : null} />
               </Card>
               <Card style={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 2 }}>
@@ -262,7 +287,7 @@ export default function MatchScreen() {
             <View style={{ gap: 12 }}>
               <Card style={styles.possCard}>
                 <View style={{ alignItems: 'center' }}>
-                  <Text style={[styles.possBig, { color: v.homeColor }]}>{v.possHome}%</Text>
+                  <Text style={[styles.possBig, { color: t.text }]}>{v.possHome}%</Text>
                   <Text style={styles.possShort}>{v.home.short}</Text>
                 </View>
                 <View style={{ alignItems: 'center' }}>
@@ -273,7 +298,7 @@ export default function MatchScreen() {
                   </View>
                 </View>
                 <View style={{ alignItems: 'center' }}>
-                  <Text style={[styles.possBig, { color: v.awayColor }]}>{v.possAway}%</Text>
+                  <Text style={[styles.possBig, { color: t.text }]}>{v.possAway}%</Text>
                   <Text style={styles.possShort}>{v.away.short}</Text>
                 </View>
               </Card>
@@ -300,7 +325,7 @@ export default function MatchScreen() {
           {/* LINEUPS */}
           {pageTab.id === 'lineups' && v.isFootball ? (
             <View style={{ gap: 12 }}>
-              <Card style={{ padding: 14 }}>
+              <Card style={{ padding: 16 }}>
                 <View style={styles.lineHead}>
                   <Pressable style={styles.lineTeam} onPress={() => go(v.homeNav)}>
                     <View style={[styles.lineDot, { backgroundColor: v.homeColor }]} />
@@ -311,7 +336,6 @@ export default function MatchScreen() {
                   </Pressable>
                   <View style={{ alignItems: 'center' }}>
                     <Text style={styles.lineXI}>Starting XI</Text>
-                    <Text style={styles.lineHint}>tap a player · badge = rating</Text>
                   </View>
                   <Pressable style={[styles.lineTeam, { flexDirection: 'row-reverse' }]} onPress={() => go(v.awayNav)}>
                     <View style={[styles.lineDot, { backgroundColor: v.awayColor }]} />
@@ -333,11 +357,11 @@ export default function MatchScreen() {
                       <View style={styles.subMinBox}><Text style={styles.subMinTxt}>{s.min}′</Text></View>
                       <View style={{ flex: 1 }}>
                         <Pressable onPress={() => go(s.onNav)} style={styles.subLine}>
-                          <Text style={styles.subArrowIn}>↑</Text>
+                          <MaterialCommunityIcons name="arrow-up-bold" style={styles.subArrowIn} />
                           <Text style={styles.subOn} numberOfLines={1}>{s.on}</Text>
                         </Pressable>
                         <Pressable onPress={() => go(s.offNav)} style={styles.subLine}>
-                          <Text style={styles.subArrowOut}>↓</Text>
+                          <MaterialCommunityIcons name="arrow-down-bold" style={styles.subArrowOut} />
                           <Text style={styles.subOff} numberOfLines={1}>{s.off}</Text>
                         </Pressable>
                       </View>
@@ -403,7 +427,7 @@ export default function MatchScreen() {
                 </View>
                 <View style={styles.h2hBar}>
                   <View style={{ backgroundColor: v.homeColor, width: `${v.h2hHomePct}%` }} />
-                  <View style={{ backgroundColor: '#C7D0DD', width: `${v.h2hDrawPct}%` }} />
+                  <View style={{ backgroundColor: t.dark ? '#3A4556' : '#C7D0DD', width: `${v.h2hDrawPct}%` }} />
                   <View style={{ backgroundColor: v.awayColor, width: `${v.h2hAwayPct}%` }} />
                 </View>
               </Card>
@@ -432,15 +456,15 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   root: { flex: 1, backgroundColor: t.bg },
   compRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 20 },
   compName: { color: '#fff', fontSize: 13, fontFamily: fonts.semibold },
-  compMeta: { color: 'rgba(255,255,255,0.55)', fontSize: 11, letterSpacing: 0.6, textTransform: 'uppercase', fontFamily: fonts.medium },
+  compMeta: { color: 'rgba(255,255,255,0.65)', fontSize: 12, fontFamily: fonts.medium, marginTop: 1 },
   starBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center' },
   scoreGrid: { flexDirection: 'row', alignItems: 'center' },
   teamCol: { flex: 1, alignItems: 'center', gap: 9 },
   teamName: { color: '#fff', fontSize: 13, fontFamily: fonts.semibold, textAlign: 'center', lineHeight: 16 },
-  centerCol: { alignItems: 'center', gap: 8, minWidth: 120 },
+  centerCol: { alignItems: 'center', gap: 8, minWidth: 120, flexShrink: 0 },
   statusPill: { paddingHorizontal: 11, paddingVertical: 4, borderRadius: 20 },
   statusTxt: { color: '#fff', fontSize: 11, fontFamily: fonts.bold, letterSpacing: 0.8 },
-  score: { color: '#fff', fontFamily: fonts.condBold, fontSize: 52, lineHeight: 50, letterSpacing: 1 },
+  score: { color: '#fff', fontFamily: fonts.rowBold, fontSize: 46, lineHeight: 53, letterSpacing: -0.5, fontVariant: ['tabular-nums'], includeFontPadding: false },
   subScore: { color: 'rgba(255,255,255,0.55)', fontSize: 11, letterSpacing: 0.5, fontFamily: fonts.regular },
   shortRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: -78, marginBottom: 52, paddingHorizontal: 20 },
   shortHome: { color: '#fff', fontFamily: fonts.bold, fontSize: 14, width: 58, textAlign: 'center' },
@@ -450,86 +474,86 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   scorersRight: { flex: 1, alignItems: 'flex-start', gap: 3 },
   scorerDotWrap: { width: 14, alignItems: 'center', paddingTop: 2 },
   scorerDot: { width: 5, height: 5, borderRadius: 2.5, backgroundColor: 'rgba(255,255,255,0.4)' },
-  scorerTxt: { color: 'rgba(255,255,255,0.9)', fontSize: 11.5, textDecorationLine: 'underline', fontFamily: fonts.regular },
+  scorerTxt: { color: 'rgba(255,255,255,0.9)', fontSize: 12, textDecorationLine: 'underline', fontFamily: fonts.regular },
   periodChips: { flexDirection: 'row', justifyContent: 'center', gap: 10, marginTop: 16, flexWrap: 'wrap' },
   periodChip: { alignItems: 'center', gap: 2, minWidth: 38 },
-  periodLabel: { color: 'rgba(255,255,255,0.5)', fontSize: 9.5, fontFamily: fonts.semibold, letterSpacing: 0.8 },
-  periodValue: { color: '#fff', fontFamily: fonts.condSemibold, fontSize: 15 },
+  periodLabel: { color: 'rgba(255,255,255,0.5)', fontSize: 10, fontFamily: fonts.semibold, letterSpacing: 0.8 },
+  periodValue: { color: '#fff', fontFamily: fonts.rowMedium, fontSize: 15 },
   progressTrack: { marginTop: 16, height: 3, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.16)', overflow: 'hidden' },
   progressFill: { height: '100%', backgroundColor: '#7FB2FF' },
   metaLine: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6, paddingBottom: 4 },
-  metaTxt: { color: 'rgba(255,255,255,0.55)', fontSize: 10.5, letterSpacing: 0.5, textDecorationLine: 'underline', fontFamily: fonts.regular },
+  metaTxt: { color: 'rgba(255,255,255,0.55)', fontSize: 11, letterSpacing: 0.5, textDecorationLine: 'underline', fontFamily: fonts.regular },
   body: { padding: 14 },
   // board
-  boardHead: { flexDirection: 'row', alignItems: 'center', paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: '#F0F3F8' },
-  boardCol: { width: 30, textAlign: 'center', fontSize: 10.5, fontFamily: fonts.semibold, letterSpacing: 0.4, color: t.mute },
-  boardRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: t.surface },
+  boardHead: { flexDirection: 'row', alignItems: 'center', paddingBottom: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.divider },
+  boardCol: { width: 30, textAlign: 'center', fontSize: 11, fontFamily: fonts.semibold, letterSpacing: 0.4, color: t.mute },
+  boardRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 11, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.surface },
   boardTeam: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  boardTeamName: { flex: 1, fontSize: 12.5, fontFamily: fonts.semibold, color: t.text },
-  boardCell: { width: 30, textAlign: 'center', fontFamily: fonts.condSemibold, fontSize: 17, color: t.sub },
-  boardTotal: { width: 30, textAlign: 'center', fontFamily: fonts.condBold, fontSize: 19, color: t.text },
+  boardTeamName: { flex: 1, fontSize: 13, fontFamily: fonts.semibold, color: t.text },
+  boardCell: { width: 30, textAlign: 'center', fontFamily: fonts.rowMedium, fontSize: 17, color: t.sub },
+  boardTotal: { width: 30, textAlign: 'center', fontFamily: fonts.rowBold, fontSize: 19, color: t.text },
   // leaders
   leaderRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  leaderName: { fontSize: 12.5, fontFamily: fonts.semibold, color: t.text },
-  leaderVal: { fontFamily: fonts.condBold, fontSize: 20 },
-  leaderLabel: { width: 74, textAlign: 'center', fontSize: 10.5, fontFamily: fonts.semibold, letterSpacing: 0.6, textTransform: 'uppercase', color: t.mute },
+  leaderName: { fontSize: 13, fontFamily: fonts.semibold, color: t.text },
+  leaderVal: { fontFamily: fonts.rowBold, fontSize: 20 },
+  leaderLabel: { width: 74, textAlign: 'center', fontSize: 11, fontFamily: fonts.semibold, letterSpacing: 0.6, textTransform: 'uppercase', color: t.mute },
   // goal log
-  goalRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: t.surface },
-  goalPeriod: { width: 34, fontSize: 10.5, fontFamily: fonts.semibold, color: t.mute },
-  goalTime: { width: 38, fontFamily: fonts.condSemibold, fontSize: 14, color: t.sub },
-  goalScorer: { fontSize: 12.5, fontFamily: fonts.semibold, color: t.text },
-  goalAssist: { fontSize: 10.5, color: t.mute, fontFamily: fonts.regular },
-  goalScore: { fontFamily: fonts.condBold, fontSize: 16, color: t.text },
+  goalRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.surface },
+  goalPeriod: { width: 34, fontSize: 11, fontFamily: fonts.semibold, color: t.mute },
+  goalTime: { width: 38, fontFamily: fonts.semibold, fontSize: 13, color: t.sub, fontVariant: ['tabular-nums'] },
+  goalScorer: { fontSize: 13, fontFamily: fonts.semibold, color: t.text },
+  goalAssist: { fontSize: 11, color: t.mute, fontFamily: fonts.regular },
+  goalScore: { fontFamily: fonts.rowBold, fontSize: 14, lineHeight: 17, color: t.text, fontVariant: ['tabular-nums'], includeFontPadding: false },
   // sets
   setName: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
   serveDot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: '#E2B93B' },
   setNameTxt: { fontSize: 13, fontFamily: fonts.semibold, color: t.text },
   setCell: { width: 30, alignItems: 'center', flexDirection: 'row', justifyContent: 'center' },
-  setGames: { fontFamily: fonts.condBold, fontSize: 19 },
+  setGames: { fontFamily: fonts.rowBold, fontSize: 19 },
   setTb: { fontSize: 9, color: t.mute, marginTop: -6 },
   // stats
   possCard: { padding: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  possBig: { fontFamily: fonts.condBold, fontSize: 30, lineHeight: 31 },
-  possShort: { fontSize: 10.5, color: t.mute, letterSpacing: 0.5, textTransform: 'uppercase', fontFamily: fonts.medium },
-  possLabel: { fontSize: 11, fontFamily: fonts.semibold, letterSpacing: 1.1, textTransform: 'uppercase', color: t.mute, marginBottom: 8 },
-  possBar: { width: 110, height: 8, borderRadius: 4, backgroundColor: '#EEF1F6', overflow: 'hidden', flexDirection: 'row' },
+  possBig: { fontFamily: fonts.rowBold, fontSize: 30, lineHeight: 31 },
+  possShort: { fontSize: 11, color: t.mute, letterSpacing: 0.5, textTransform: 'uppercase', fontFamily: fonts.medium },
+  possLabel: { fontSize: 14, fontFamily: fonts.bold, letterSpacing: -0.1, color: t.text, marginBottom: 8 },
+  possBar: { width: 110, height: 8, borderRadius: 4, backgroundColor: t.surface, overflow: 'hidden', flexDirection: 'row' },
   statTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 5 },
-  statVal: { fontFamily: fonts.condBold, fontSize: 17, color: t.text },
+  statVal: { fontFamily: fonts.rowBold, fontSize: 17, color: t.text },
   statLabel: { fontSize: 12, color: t.sub, fontFamily: fonts.medium },
   // lineups
   lineHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
   lineTeam: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   lineDot: { width: 22, height: 22, borderRadius: 11 },
-  lineShort: { fontSize: 12.5, fontFamily: fonts.semibold, color: t.text },
-  lineForm: { fontSize: 10.5, color: t.mute, letterSpacing: 0.5, fontFamily: fonts.regular },
-  lineXI: { fontSize: 10.5, fontFamily: fonts.semibold, letterSpacing: 1.1, textTransform: 'uppercase', color: t.mute },
-  lineHint: { fontSize: 9.5, color: '#A7B2C2', marginTop: 2, fontFamily: fonts.regular },
+  lineShort: { fontSize: 13, fontFamily: fonts.semibold, color: t.text },
+  lineForm: { fontSize: 11, color: t.mute, letterSpacing: 0.5, fontFamily: fonts.regular },
+  lineXI: { fontSize: 14, fontFamily: fonts.bold, letterSpacing: -0.1, color: t.text },
+  lineHint: { fontSize: 10, color: '#A7B2C2', marginTop: 2, fontFamily: fonts.regular },
   benchGrid: { flexDirection: 'row', gap: 14 },
   benchCol: { flex: 1, gap: 8 },
   benchRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  benchNum: { width: 20, fontFamily: fonts.condBold, fontSize: 13, color: t.mute },
-  benchName: { flex: 1, fontSize: 12.5, color: t.text, fontFamily: fonts.medium },
+  benchNum: { width: 20, fontFamily: fonts.rowBold, fontSize: 12, lineHeight: 14, color: t.mute, fontVariant: ['tabular-nums'], includeFontPadding: false },
+  benchName: { flex: 1, fontSize: 13, color: t.text, fontFamily: fonts.medium },
   benchSubOn: { fontSize: 10, fontFamily: fonts.bold, color: t.green, fontVariant: ['tabular-nums'] },
-  coachRow: { flexDirection: 'row', justifyContent: 'space-between', borderTopWidth: 1, borderTopColor: '#F0F3F8', marginTop: 12, paddingTop: 10 },
-  subRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: t.surface },
+  coachRow: { flexDirection: 'row', justifyContent: 'space-between', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: t.divider, marginTop: 12, paddingTop: 10 },
+  subRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.surface },
   subBar: { width: 3, alignSelf: 'stretch', borderRadius: 1.5, marginVertical: 2 },
   subMinBox: { width: 34 },
-  subMinTxt: { fontFamily: fonts.condBold, fontSize: 14, color: t.sub, fontVariant: ['tabular-nums'] },
+  subMinTxt: { fontFamily: fonts.rowBold, fontSize: 13, lineHeight: 15, color: t.sub, fontVariant: ['tabular-nums'], includeFontPadding: false },
   subLine: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 1 },
   subArrowIn: { color: t.green, fontSize: 13, fontFamily: fonts.bold, width: 12 },
   subArrowOut: { color: t.red, fontSize: 13, fontFamily: fonts.bold, width: 12 },
-  subOn: { fontSize: 12.5, fontFamily: fonts.semibold, color: t.text, flexShrink: 1 },
+  subOn: { fontSize: 13, fontFamily: fonts.semibold, color: t.text, flexShrink: 1 },
   subOff: { fontSize: 12, fontFamily: fonts.regular, color: t.mute, flexShrink: 1 },
-  coachTxt: { fontSize: 11.5, color: t.mute, fontFamily: fonts.regular },
+  coachTxt: { fontSize: 12, color: t.mute, fontFamily: fonts.regular },
   // h2h
   h2hTop: { flexDirection: 'row', alignItems: 'flex-end', marginBottom: 12 },
-  h2hNum: { fontFamily: fonts.condBold, fontSize: 26, lineHeight: 27 },
-  h2hLabel: { fontSize: 10.5, color: t.mute, letterSpacing: 0.5, textTransform: 'uppercase', fontFamily: fonts.medium },
-  h2hBar: { flexDirection: 'row', height: 7, borderRadius: 4, overflow: 'hidden', backgroundColor: '#EEF1F6' },
-  h2hRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: t.surface },
+  h2hNum: { fontFamily: fonts.rowBold, fontSize: 23, lineHeight: 28, fontVariant: ['tabular-nums'], includeFontPadding: false },
+  h2hLabel: { fontSize: 11, color: t.mute, letterSpacing: 0.5, textTransform: 'uppercase', fontFamily: fonts.medium },
+  h2hBar: { flexDirection: 'row', height: 7, borderRadius: 4, overflow: 'hidden', backgroundColor: t.surface },
+  h2hRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.surface },
   h2hBadge: { width: 22, height: 22, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
   h2hBadgeTxt: { color: '#fff', fontSize: 10, fontFamily: fonts.bold },
-  h2hMatch: { fontSize: 12.5, fontFamily: fonts.semibold, color: t.text },
-  h2hMeta: { fontSize: 10.5, color: t.mute, fontFamily: fonts.regular },
-  h2hScore: { fontFamily: fonts.condBold, fontSize: 17, color: t.text },
+  h2hMatch: { fontSize: 13, fontFamily: fonts.semibold, color: t.text },
+  h2hMeta: { fontSize: 11, color: t.mute, fontFamily: fonts.regular },
+  h2hScore: { fontFamily: fonts.rowBold, fontSize: 15, lineHeight: 18, color: t.text, fontVariant: ['tabular-nums'], includeFontPadding: false },
 });

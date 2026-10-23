@@ -16,7 +16,7 @@
 
 import { ESPN_LEAGUE_BY_ID } from './espnLeagues';
 
-// ---- name identity -----------------------------------------------------------
+// name identity
 //
 // Neither name is a prefix of the other in every case, so a containment test is
 // the pragmatic join — but on whole words, not characters: "I Liga" is a
@@ -49,7 +49,7 @@ export const sameLeagueName = (a: string, b: string) => {
   return !longName.some((w) => !inShort.has(w) && TIER.test(w));
 };
 
-// ---- importance --------------------------------------------------------------
+// importance
 
 /** Anything the table does not rank. Sorted by name behind everything it does. */
 export const UNRANKED = 900;

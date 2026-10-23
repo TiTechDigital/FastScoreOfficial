@@ -1,5 +1,7 @@
 // FastScore data model — ported 1:1 from the HTML design template.
 
+import { ENABLED_SPORTS } from './config';
+
 export type Sport = 'football' | 'basketball' | 'tennis' | 'hockey';
 
 export type Team = { name: string; short: string; color: string; flavor: string; coach: string };
@@ -139,6 +141,10 @@ export const NEWS = [
 ];
 
 export const SPORTS = [{ id: 'football', label: 'Football' }, { id: 'basketball', label: 'Basketball' }, { id: 'tennis', label: 'Tennis' }, { id: 'hockey', label: 'Hockey' }] as const;
+
+// The ones actually offered right now — see ENABLED_SPORTS in data/config.ts for
+// why the others are hidden rather than removed.
+export const SPORTS_SHOWN = SPORTS.filter((s) => ENABLED_SPORTS.includes(s.id));
 export const NAV = [{ id: 'home', label: 'Home' }, { id: 'favorites', label: 'Favourites' }, { id: 'news', label: 'News' }, { id: 'search', label: 'Search' }, { id: 'profile', label: 'Profile' }] as const;
 
 export const H2H_BY_SPORT: Record<string, { date: string; hs: number; as: number; comp: string }[]> = {

@@ -32,6 +32,8 @@ export type GoalEvent = {
   isHome: boolean | null;   // which side scored, when the source says
   minute: string;           // "67'" — best available, may be empty
   player: string;           // scorer, only Flashscore's feed carries it this cheaply
+  own: boolean;             // an own goal: `player` is on the side that did NOT get it
+  penalty: boolean;         // from the spot
   source: 'fs' | 'espn' | 'fmb';
   at: number;               // Date.now() the change was first seen
 };
@@ -101,7 +103,10 @@ export function watchMatch(
 
   const day = opts.kickoff && isFinite(opts.kickoff.getTime()) ? opts.kickoff : new Date();
 
-  const report = (score: string, minute: string, player: string, source: GoalEvent['source']) => {
+  const report = (
+    score: string, minute: string, player: string, source: GoalEvent['source'],
+    kind: { own?: boolean; penalty?: boolean } = {}
+  ) => {
     if (!usable(score)) return;
     latest.set(source, score);
 
@@ -134,7 +139,11 @@ export function watchMatch(
     // mistake. Adopt it silently: announcing it would fire a goal alert for a goal
     // being taken away. It can only happen once the leader itself comes down,
     // because nothing else can lower the maximum.
-    if (grew && previous) handlers.onGoal?.({ score: leader, isHome: side, minute, player, source: leaderSource, at: Date.now() });
+    if (grew && previous) handlers.onGoal?.({
+      score: leader, isHome: side, minute, player,
+      own: !!kind.own, penalty: !!kind.penalty,
+      source: leaderSource, at: Date.now(),
+    });
   };
 
   // All three are fired together and whichever resolves first wins the round —
@@ -145,12 +154,14 @@ export function watchMatch(
       jobs.push(fsPulse(refs.fs.id, everyMs / 2).then((p) => {
         if (!alive || !p) return;
         const last = p.goals[p.goals.length - 1];
-        report(p.score, last?.minute || '', last?.player || '', 'fs');
+        report(p.score, last?.minute || '', last?.player || '', 'fs', { own: last?.own, penalty: last?.penalty });
       }).catch(() => {}));
     }
     if (refs.espn) {
       jobs.push(espnPulse(refs.espn.league, refs.espn.id, DAY_MS / 2).then((p) => {
         if (!alive || !p) return;
+        // No scorer and no kind from this feed; both stay unset rather than false-y
+        // by accident. Nothing names an own goal without a name to go with it.
         report(p.score, p.minute != null ? `${p.minute}'` : '', '', 'espn');
       }).catch(() => {}));
     }

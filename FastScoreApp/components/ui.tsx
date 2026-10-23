@@ -1,13 +1,37 @@
 import { ReactNode, useEffect, useState } from 'react';
-import { View, Text, Image, Pressable, StyleSheet, ViewStyle, TextStyle } from 'react-native';
+import { View, Text, StyleSheet, ViewStyle, TextStyle } from 'react-native';
+import { Image } from 'expo-image';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import Pressable from './Pressable';
 import { router } from 'expo-router';
 import { colors, fonts } from '../theme';
 import { useTheme } from '../store';
 import { toHref, Nav } from '../data/nav';
-import { flagForCountry } from '../data/fmb';
+import { warmProfile } from '../data/player';
+import { pausePlayerWarm } from '../data/playerwarm';
+import { flagForCountry, flagFallback, isFlagUrl } from '../data/fmb';
+import { ratingScale } from '../data/rating';
 
 export function go(nav: Nav) {
   if (!nav || nav.type === 'none') return;
+  // A profile is the slowest page in the app — five directories, and the screen
+  // cannot start until it has mounted and read its params. Starting it here buys
+  // the whole navigation animation as a head start, and every tap that opens a
+  // player goes through this one function.
+  if (nav.type === 'player') {
+    // Stand the background queue down first: this lookup is the one being waited
+    // on, and it must not be queued behind twenty speculative ones.
+    pausePlayerWarm();
+    warmProfile(nav.name, nav.teamId, nav.full, nav.pid, {
+      name: nav.name,
+      club: nav.teamId,
+      shirt: nav.num != null ? String(nav.num) : '',
+      position: nav.pos || '',
+      photo: nav.photo || '',
+      country: nav.country || '',
+      flag: nav.flag || '',
+    });
+  }
   router.push(toHref(nav));
 }
 
@@ -41,9 +65,15 @@ export function usePhotoChain(photo?: string, photoAlt?: string) {
   return { uri: i < urls.length ? urls[i] : undefined, onError: () => setI((n) => n + 1) };
 }
 
-// Bench player face with the country flag as a corner badge. The circle falls
-// back to the team colour when neither provider has a usable image.
-export function BenchFace({ photo, photoAlt, flag, color, size = 26 }: { photo?: string; photoAlt?: string; flag?: string; color: string; size?: number }) {
+// Bench player face with a corner badge. The circle falls back to the team colour
+// when neither provider has a usable image.
+//
+// `crest` wins over `flag` when it is there, and it is only ever there on an
+// international: FotMob publishes a player's club on a representative side's
+// sheet and omits it on a club fixture (see FmbPerson.clubId in data/fmb.ts). On
+// a national-team sheet the flag is the same flag on all twenty-two shirts and
+// says nothing, while the club badge is the one thing a reader wants.
+export function BenchFace({ photo, photoAlt, flag, crest, color, size = 26 }: { photo?: string; photoAlt?: string; flag?: string; crest?: string; color: string; size?: number }) {
   const face = usePhotoChain(photo, photoAlt);
   const show = !!face.uri;
   // With a photo, the flag is a small corner badge. Without one, the flag becomes
@@ -51,34 +81,65 @@ export function BenchFace({ photo, photoAlt, flag, color, size = 26 }: { photo?:
   // big leagues have no headshots at all, and a column of blank circles said
   // nothing about anybody. The corner badge is then dropped, since the same flag
   // is already filling the circle.
-  const soloFlag = !show && !!flag;
-  const fw = Math.round(size * 0.52), fh = Math.round(fw * 0.7);
+  const badge = crest || flag;
+  const soloFlag = !show && !!badge;
+  // A flag is a rectangle, a crest is square — giving the crest a flag's 7:10 box
+  // squashes every badge on an international sheet.
+  // The corner badge. A crest is square; a country flag is a proper rectangle so
+  // the whole flag is visible and the country is actually recognisable — a round
+  // puck cropped it to an unreadable disc. Bigger than before, too.
+  const fw = Math.round(size * 0.74), fh = crest ? fw : Math.round(fw * 0.66);
   return (
     <View style={{ width: size, height: size }}>
       <View style={{
         width: size, height: size, borderRadius: size / 2, overflow: 'hidden',
-        backgroundColor: color, opacity: show || soloFlag ? 1 : 0.35,
+        // A headshot sits on a neutral backing with a thin ring in the team
+        // colour, the way the big apps frame a face; the club colour behind a
+        // transparent cut-out read as a coloured blob round every head.
+        backgroundColor: show ? '#E8ECF2' : color, opacity: show || soloFlag ? 1 : 0.45,
+        ...(show ? { borderWidth: Math.max(1, size / 18), borderColor: color } : null),
       }}>
         {show ? (
           <Image
             source={{ uri: face.uri }}
-            style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, resizeMode: 'cover' }}
+            style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
+            contentFit="cover"
+            contentPosition="top"
+            transition={150}
             onError={face.onError}
           />
+        ) : soloFlag && !crest ? (
+          <Flag uri={badge} width={size} height={size} />
         ) : soloFlag ? (
           <Image
-            source={{ uri: flag }}
-            style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, resizeMode: 'cover' }}
+            source={{ uri: badge }}
+            style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
+            contentFit="cover"
           />
-        ) : null}
+        ) : (
+          <MaterialCommunityIcons name="account" size={Math.round(size * 0.78)} color="#fff" style={{ position: 'absolute', bottom: -Math.round(size * 0.1), alignSelf: 'center' }} />
+        )}
       </View>
-      {flag && !soloFlag ? (
+      {badge && !soloFlag && !crest ? (
+        <Flag
+          uri={badge}
+          width={fw}
+          height={fh}
+          style={{ position: 'absolute', bottom: -2, right: -4, borderRadius: 2, borderWidth: 1, borderColor: '#fff' }}
+        />
+      ) : badge && !soloFlag ? (
         <Image
-          source={{ uri: flag }}
+          source={{ uri: badge }}
           style={{
             position: 'absolute', bottom: -1, right: -3, width: fw, height: fh,
-            borderRadius: 1.5, borderWidth: 1, borderColor: 'rgba(255,255,255,0.9)',
+            // A crest is its own shape and carries no border: the white hairline
+            // exists to lift a flag off a dark shirt, and around a transparent
+            // badge it draws a box with nothing in it.
+            borderRadius: crest ? 0 : 2.5,
+            borderWidth: crest ? 0 : 1,
+            borderColor: '#fff',
           }}
+          contentFit={crest ? 'contain' : 'cover'}
         />
       ) : null}
     </View>
@@ -108,8 +169,52 @@ export function CompCrest({ size = 24, radius = 7, color, label, logo, fontSize 
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
       <Image
         source={{ uri: logo }}
-        style={{ width: size, height: size, resizeMode: 'contain' }}
+        style={{ width: size, height: size }}
+            contentFit="contain"
         onError={() => setBroken(true)}
+      />
+    </View>
+  );
+}
+
+// Where the flag sits inside ESPN's 500×500 canvas: x 20–480 for every country,
+// and centred vertically at about 313 tall (measured across a dozen flags, from
+// 307 for Switzerland to 332 for England).
+const FLAG_W = 460 / 500;
+const FLAG_H = 313 / 500;
+
+/**
+ * A national flag, square-cornered, filling a width × height box. ESPN serves
+ * the flag on a transparent square canvas, so drawn as-is it would sit small in
+ * the middle of its box; it is scaled up and cropped to the flag instead. If
+ * ESPN has no flag for the code, FotMob's (a disc) is drawn whole as a fallback.
+ * Anything that is not a flagUrl is drawn as a plain image.
+ */
+export function Flag({ uri, width, height, style }: { uri: string; width: number; height: number; style?: ViewStyle }) {
+  const [fallback, setFallback] = useState(false);
+  const [broken, setBroken] = useState(false);
+  useEffect(() => { setFallback(false); setBroken(false); }, [uri]);
+  if (!uri || broken) return null;
+  const alt = flagFallback(uri);
+  if (!isFlagUrl(uri) || fallback) {
+    const src = fallback ? alt : uri;
+    // `cover` + `overflow:hidden` so a FotMob flag disc (or any fallback) fills
+    // the whole box and is clipped to the badge's rounded/circular shape —
+    // `contain` without clipping left the circle part-empty around the disc.
+    return (
+      <View style={[{ width, height, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }, style]}>
+        <Image source={{ uri: src }} style={{ width, height }}
+            contentFit="cover" onError={() => setBroken(true)} />
+      </View>
+    );
+  }
+  const s = Math.max(width / FLAG_W, height / FLAG_H);
+  return (
+    <View style={[{ width, height, overflow: 'hidden' }, style]}>
+      <Image
+        source={{ uri }}
+        style={{ position: 'absolute', width: s, height: s, left: (width - s) / 2, top: (height - s) / 2 }}
+        onError={() => (alt ? setFallback(true) : setBroken(true))}
       />
     </View>
   );
@@ -120,26 +225,18 @@ export function CompCrest({ size = 24, radius = 7, color, label, logo, fontSize 
 // heard of, so the caller's row simply closes up rather than reserving a gap.
 export function CountryFlag({ country, width = 16 }: { country?: string; width?: number }) {
   const uri = flagForCountry(country || '');
-  const [broken, setBroken] = useState(false);
-  useEffect(() => { setBroken(false); }, [uri]);
-  if (!uri || broken) return null;
-  return (
-    <Image
-      source={{ uri }}
-      onError={() => setBroken(true)}
-      style={{ width, height: Math.round(width * 0.7), borderRadius: 2, resizeMode: 'contain' }}
-    />
-  );
+  if (!uri) return null;
+  return <Flag uri={uri} width={width} height={Math.round(width * 0.68)} />;
 }
 
 export function Card({ children, style }: { children: ReactNode; style?: ViewStyle | ViewStyle[] }) {
   const t = useTheme();
-  return <View style={[styles.card, { backgroundColor: t.card, borderColor: t.cardBorder }, style]}>{children}</View>;
+  return <View style={[styles.card, { backgroundColor: t.card, borderColor: t.cardBorder }, t.shadow1, style]}>{children}</View>;
 }
 
 export function SectionLabel({ children, style }: { children: ReactNode; style?: TextStyle }) {
   const t = useTheme();
-  return <Text style={[styles.sectionLabel, { color: t.mute }, style]}>{children}</Text>;
+  return <Text style={[styles.sectionLabel, { color: t.text }, style]}>{children}</Text>;
 }
 
 export function Pill({ active, label, onPress, dark }: { active: boolean; label: string; onPress?: () => void; dark?: boolean }) {
@@ -153,7 +250,7 @@ export function Pill({ active, label, onPress, dark }: { active: boolean; label:
     );
   }
   return (
-    <Pressable onPress={onPress} style={[styles.pill, active ? { backgroundColor: t.accent } : { backgroundColor: t.card, borderWidth: 1, borderColor: t.cardBorder }]}>
+    <Pressable onPress={onPress} style={[styles.pill, active ? { backgroundColor: t.accent } : { backgroundColor: t.card, borderWidth: StyleSheet.hairlineWidth, borderColor: t.cardBorder }]}>
       <Text style={[styles.pillTxt, { color: active ? t.onAccent : t.sub }]}>{label}</Text>
     </Pressable>
   );
@@ -172,31 +269,45 @@ export function FormBadge({ letter, color, size = 20, fontSize = 10.5, radius = 
 // the award, which is how the providers pick it too.
 export const POTM_GOLD = '#C8901A';
 
+export { ratingScale };
+
 export function RatingChip({ value, bg, fontSize = 11, potm }: { value: string; bg: string; fontSize?: number; potm?: boolean }) {
+  const n = parseFloat(String(value));
+  const shown = isFinite(n) ? n.toFixed(1) : value;
+  const fill = isFinite(n) ? ratingScale(n) : bg;
+  // A fixed height with the digits centred in it, white on every band, in the
+  // heaviest cut of the body face — compared side by side against Roboto Bold
+  // and the condensed face, it is the one that stays crisp at list size.
+  const h = Math.round(fontSize * 1.72);
   return (
     <View style={{
-      backgroundColor: potm ? POTM_GOLD : bg, borderRadius: 4, paddingHorizontal: 3.5, paddingVertical: 1.5,
-      flexDirection: 'row', alignItems: 'center', gap: 1.5,
-      shadowColor: '#0B1626', shadowOpacity: 0.25, shadowRadius: 3, shadowOffset: { width: 0, height: 1 },
-      // The gold border used to add a whole point of width and height on top of
-      // the padding, which is what made the POTM chip read as oversized next to
-      // an ordinary rating. Hairline keeps the gold edge without the bulk.
-      ...(potm ? { borderWidth: StyleSheet.hairlineWidth, borderColor: '#FFE08A' } : null),
+      backgroundColor: fill, height: h, minWidth: Math.round(fontSize * 2.3), borderRadius: Math.round(h * 0.3),
+      paddingHorizontal: Math.round(fontSize * 0.35),
+      flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
     }}>
-      {potm ? <Text style={{ color: '#FFE9B0', fontSize: fontSize - 3, lineHeight: fontSize + 1 }}>★</Text> : null}
-      <Text style={{ color: '#fff', fontFamily: fonts.condBold, fontSize, lineHeight: fontSize + 1 }}>{value}</Text>
+      <Text style={{ color: '#fff', fontFamily: fonts.heavy, fontSize, letterSpacing: -0.3, fontVariant: ['tabular-nums'], includeFontPadding: false, textAlignVertical: 'center' }} allowFontScaling={false}>{shown}</Text>
+      {/* Player of the match: a gold star on the chip's corner, not a gold chip
+          — the number keeps the colour of its band. */}
+      {potm ? (
+        <View style={{ position: 'absolute', top: -fontSize * 0.45, right: -fontSize * 0.45, width: fontSize * 1.05, height: fontSize * 1.05, borderRadius: fontSize, backgroundColor: POTM_GOLD, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#fff' }}>
+          <MaterialCommunityIcons name="star" size={fontSize * 0.7} color="#fff" />
+        </View>
+      ) : null}
     </View>
   );
 }
 
 // Two mirrored stat bars (home fills right→left, away fills left→right).
 export function StatBars({ homePct, awayPct, homeColor, awayColor }: { homePct: number; awayPct: number; homeColor: string; awayColor: string }) {
+  // The empty track in the theme's inset colour — a fixed light grey drew
+  // bright bars across every row of the Stats tab on the dark theme.
+  const t = useTheme();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-      <View style={{ flex: 1, height: 5, borderRadius: 3, backgroundColor: '#F1F4F9', overflow: 'hidden', flexDirection: 'row', justifyContent: 'flex-end' }}>
+      <View style={{ flex: 1, height: 5, borderRadius: 3, backgroundColor: t.surface, overflow: 'hidden', flexDirection: 'row', justifyContent: 'flex-end' }}>
         <View style={{ height: '100%', borderRadius: 3, backgroundColor: homeColor, width: `${homePct}%` }} />
       </View>
-      <View style={{ flex: 1, height: 5, borderRadius: 3, backgroundColor: '#F1F4F9', overflow: 'hidden' }}>
+      <View style={{ flex: 1, height: 5, borderRadius: 3, backgroundColor: t.surface, overflow: 'hidden' }}>
         <View style={{ height: '100%', borderRadius: 3, backgroundColor: awayColor, width: `${awayPct}%` }} />
       </View>
     </View>
@@ -204,8 +315,8 @@ export function StatBars({ homePct, awayPct, homeColor, awayColor }: { homePct: 
 }
 
 export const styles = StyleSheet.create({
-  card: { backgroundColor: colors.white, borderRadius: 14, borderWidth: 1, borderColor: colors.surfaceAlt },
-  sectionLabel: { fontSize: 11, fontFamily: fonts.semibold, letterSpacing: 1.1, textTransform: 'uppercase', color: colors.grey },
+  card: { backgroundColor: colors.white, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.surfaceAlt },
+  sectionLabel: { fontSize: 14, fontFamily: fonts.bold, letterSpacing: -0.1, color: colors.ink },
   pill: { paddingVertical: 7, paddingHorizontal: 15, borderRadius: 20, alignSelf: 'flex-start' },
   pillOn: { backgroundColor: colors.blue },
   pillOff: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border },

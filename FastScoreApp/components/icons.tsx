@@ -1,4 +1,6 @@
 import Svg, { Path, Circle, Rect, G } from 'react-native-svg';
+import { View, Text } from 'react-native';
+import { fonts } from '../theme';
 
 type IProps = { size?: number; color?: string; fill?: string };
 
@@ -72,11 +74,30 @@ export function NewsIcon({ size = 20, color = '#8C99AC' }: IProps) {
   );
 }
 
+export function LiveIcon({ size = 20, color = '#8C99AC' }: IProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round">
+      <Circle cx={12} cy={12} r={2.2} fill={color} />
+      <Path d="M8.2 8.2a5.4 5.4 0 0 0 0 7.6M15.8 8.2a5.4 5.4 0 0 1 0 7.6" />
+      <Path d="M5.3 5.3a9.5 9.5 0 0 0 0 13.4M18.7 5.3a9.5 9.5 0 0 1 0 13.4" />
+    </Svg>
+  );
+}
+
 export function ProfileIcon({ size = 20, color = '#8C99AC' }: IProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round">
       <Circle cx={12} cy={8.5} r={3.8} />
       <Path d="M4.5 20c1.4-3.6 4.2-5.4 7.5-5.4s6.1 1.8 7.5 5.4" />
+    </Svg>
+  );
+}
+
+export function SettingsIcon({ size = 20, color = '#8C99AC' }: IProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+      <Circle cx={12} cy={12} r={3.2} />
+      <Path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z" />
     </Svg>
   );
 }
@@ -117,22 +138,43 @@ export function AssistBoot({ size = 15, color = '#5B6B82', centered = false }: I
   );
 }
 
-// The referee's VAR signal: the rectangle drawn in the air with both hands. The
-// generic "cancel" glyph that used to mark a chalked-off goal said something was
-// void but not who voided it, and at this size a rectangle reads as a screen far
-// faster than three letters would. `strike` crosses it through for a decision
-// that was reversed (goal disallowed, penalty taken back) as opposed to one
-// merely reviewed.
-export function VarIcon({ size = 16, color = '#0B1626', strike = true, strikeColor = '#E0483E' }: IProps & { strike?: boolean; strikeColor?: string }) {
+// VAR, the way the big apps mark it: a small filled screen with the letters on
+// it, on a stand — read at a glance as "the video referee" — and, for a decision
+// that was overturned (goal disallowed, penalty taken back), a red disc with a
+// cross on its corner. The old outlined rectangle with a slash through it read
+// as a broken web glyph. Drawn with views rather than SVG text so the letters
+// are set in the app's own heavy face and stay crisp at 17px.
+export function VarIcon({ size = 16, color = '#0B1626', strike = true, strikeColor = '#E0483E', knock = '#fff' }: IProps & { strike?: boolean; strikeColor?: string; knock?: string }) {
+  const w = Math.round(size * 1.25), h = Math.round(size * 0.78);
+  // Big enough that the cross reads at row size, centred on the screen's
+  // bottom-right corner so it sits beside the letters, never over the R.
+  const badge = Math.max(10, Math.round(size * 0.72));
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Rect x={2.6} y={5.4} width={18.8} height={13.2} rx={2.4} stroke={color} strokeWidth={2} />
-      {/* The hands framing it — two short marks at the outer corners. */}
-      <Path d="M6.4 5.4V3.6M17.6 5.4V3.6" stroke={color} strokeWidth={2} strokeLinecap="round" />
+    <View style={{ width: w + badge / 2, height: size, justifyContent: 'center' }}>
+      <View style={{ width: w, height: h, borderRadius: Math.max(2, size * 0.16), backgroundColor: color, alignItems: 'center', justifyContent: 'center' }}>
+        <Text
+          allowFontScaling={false}
+          style={{ color: knock, fontFamily: fonts.heavy, fontSize: size * 0.46, lineHeight: size * 0.56, letterSpacing: 0.3, includeFontPadding: false }}
+        >
+          VAR
+        </Text>
+      </View>
+      <View style={{ alignSelf: 'flex-start', marginLeft: w / 2 - size * 0.17, width: size * 0.34, height: Math.max(1.5, size * 0.1), borderBottomLeftRadius: 1, borderBottomRightRadius: 1, backgroundColor: color, marginTop: 1 }} />
       {strike ? (
-        <Path d="M5.2 18.4L18.8 5.6" stroke={strikeColor} strokeWidth={2.4} strokeLinecap="round" />
+        // One drawing, so the disc, its cut-out ring and the cross share a grid
+        // and stay centred at any size — the stacked views it replaced drifted
+        // by a pixel and the cross read lopsided.
+        <Svg
+          width={badge}
+          height={badge}
+          viewBox="0 0 20 20"
+          style={{ position: 'absolute', right: 0, bottom: -badge * 0.12 }}
+        >
+          <Circle cx={10} cy={10} r={9} fill={strikeColor} stroke={knock} strokeWidth={1.8} />
+          <Path d="M6.8 6.8L13.2 13.2M13.2 6.8L6.8 13.2" stroke="#fff" strokeWidth={2.8} strokeLinecap="round" />
+        </Svg>
       ) : null}
-    </Svg>
+    </View>
   );
 }
 
@@ -144,4 +186,84 @@ export function HelpIcon({ size = 15, color = '#1450C4' }: IProps) {
       <Path d="M12 17.4h.01" />
     </Svg>
   );
+}
+
+// One drawn mark per alert type, for the Notifications sheet in Settings. Drawn
+// rather than emoji so they sit in the app's own line style and take its colours.
+export function AlertIcon({ kind, size = 16, color = '#1450C4' }: IProps & { kind: string }) {
+  const common = { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: color, strokeWidth: 1.9, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
+  switch (kind) {
+    case 'goal':
+      return (
+        <Svg {...common}>
+          <Circle cx={12} cy={12} r={9} />
+          <Path d="M12 7.6l3.2 2.3-1.2 3.8h-4l-1.2-3.8z" fill={color} />
+          <Path d="M12 7.6V3.2M15.2 9.9l4.1-1.4M14 13.7l2.6 3.5M10 13.7l-2.6 3.5M8.8 9.9L4.7 8.5" />
+        </Svg>
+      );
+    case 'red':
+    case 'yellow':
+      return (
+        <Svg {...common}>
+          <Rect x={6.5} y={3.5} width={11} height={17} rx={2} fill={color} />
+        </Svg>
+      );
+    case 'sub':
+      return (
+        <Svg {...common}>
+          <Path d="M4 8h13l-3.5-3.5M20 16H7l3.5 3.5" />
+        </Svg>
+      );
+    case 'lineup':
+      return (
+        <Svg {...common}>
+          <Rect x={5} y={4} width={14} height={17} rx={2} />
+          <Path d="M9 4V3h6v1M8.5 10h7M8.5 13.5h7M8.5 17h4" />
+        </Svg>
+      );
+    case 'soon':
+      return (
+        <Svg {...common}>
+          <Circle cx={12} cy={13} r={8} />
+          <Path d="M12 9v4l2.6 2M9.5 2.8h5" />
+        </Svg>
+      );
+    case 'kickoff':
+      return (
+        <Svg {...common}>
+          <Path d="M3.5 12.5a5.5 5.5 0 0 0 10.6 2H20l.5-5H9a5.5 5.5 0 0 0-5.5 3z" />
+          <Circle cx={9} cy={12.5} r={1.4} fill={color} />
+        </Svg>
+      );
+    case 'halftime':
+      return (
+        <Svg {...common}>
+          <Circle cx={12} cy={12} r={9} />
+          <Path d="M10 8.5v7M14 8.5v7" />
+        </Svg>
+      );
+    case 'secondhalf':
+      return (
+        <Svg {...common}>
+          <Circle cx={12} cy={12} r={9} />
+          <Path d="M10 8.5l5.5 3.5-5.5 3.5z" fill={color} />
+        </Svg>
+      );
+    case 'fulltime':
+      return (
+        <Svg {...common}>
+          <Path d="M5.5 21V4" />
+          <Path d="M5.5 4.5h13l-2.5 4 2.5 4h-13" />
+        </Svg>
+      );
+    case 'abandoned':
+      return (
+        <Svg {...common}>
+          <Circle cx={12} cy={12} r={9} />
+          <Path d="M5.8 5.8l12.4 12.4" />
+        </Svg>
+      );
+    default:
+      return <BellIcon size={size} color={color} />;
+  }
 }

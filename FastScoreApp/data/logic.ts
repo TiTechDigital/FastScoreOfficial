@@ -500,6 +500,7 @@ export function matchView(m: Match, favCompIds: string[]) {
     evs.filter((e) => e.side === side).map((e) => ({ label: e.player + ' ' + e.min + "'", nav: { type: 'player', name: e.player!, teamId: side === 'home' ? m.home : m.away } as Nav }));
 
   const h2hSet = H2H_BY_SPORT[m.sport] || H2H_BY_SPORT.football;
+  const pct = (n: number, of: number) => (of > 0 ? Math.round((n / of) * 100) : 0);
   const canDraw = m.sport === 'football';
   const hRes = h2hSet.map((g) => (g.hs > g.as ? 'W' : g.hs === g.as && canDraw ? 'D' : 'L'));
   const hw = hRes.filter((r) => r === 'W').length, hd = hRes.filter((r) => r === 'D').length, ha = hRes.filter((r) => r === 'L').length;
@@ -580,7 +581,10 @@ export function matchView(m: Match, favCompIds: string[]) {
     formationHome: m.formationHome, formationAway: m.formationAway,
     tableRows: hasTable ? tableRows(m.compId, [m.home, m.away]) : [],
     h2hHomeWins: hw, h2hDraws: hd, h2hAwayWins: ha, drawLabel: hd === 1 ? 'Draw' : 'Draws', showDraws: canDraw,
-    h2hHomePct: Math.round((hw / h2hSet.length) * 100), h2hDrawPct: canDraw ? Math.round((hd / h2hSet.length) * 100) : 0, h2hAwayPct: Math.round((ha / h2hSet.length) * 100),
+    // Divided by a length that is zero for a sport with no head-to-head set,
+    // which reaches the bars as width: "NaN%" — a bar that silently renders at
+    // full width rather than not at all.
+    h2hHomePct: pct(hw, h2hSet.length), h2hDrawPct: canDraw ? pct(hd, h2hSet.length) : 0, h2hAwayPct: pct(ha, h2hSet.length),
     h2h: h2hSet.map((g, i) => ({ date: g.date, comp: g.comp, home: home.name, away: away.name, hs: g.hs, as: g.as, res: hRes[i], resColor: resultColor(hRes[i]), synthId: registerH2H(m, g, i) })),
   };
 }

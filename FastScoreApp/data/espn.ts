@@ -10,19 +10,23 @@
 // Everything below is self-contained (client + endpoints + adapters) so the
 // existing RapidAPI/Apify/sportdb layers stay untouched.
 
+import { kickoffText } from './status';
+import { ESPN_SITE_BASE, ESPN_V2_BASE } from './config';
 import type { Nav } from './nav';
 import { formatMinuteLabel, type TimelineRow, type TableRowVM } from './logic';
 import { ESPN_LEAGUE_BY_ID, ESPN_LEAGUE_BY_SLUG, leagueIdFromUid, type EspnLeagueMeta } from './espnLeagues';
+import { ratingScale } from './rating';
 
-export const ESPN_SITE = 'https://site.api.espn.com/apis/site/v2/sports/soccer';
-export const ESPN_V2 = 'https://site.api.espn.com/apis/v2/sports/soccer';
+// Through the proxy for the shared edge/KV cache (data/config.ts).
+export const ESPN_SITE = ESPN_SITE_BASE;
+export const ESPN_V2 = ESPN_V2_BASE;
 
 // The hand-kept list of 33 league slugs that used to live here is gone: it was
 // the reason most of a day's football never appeared. Every competition ESPN
 // carries (220 of them) now comes from the generated map, and the day feed asks
 // for all of them at once.
 
-// ---- client ------------------------------------------------------------------
+// client
 
 type Entry = { at: number; data: any };
 const cache = new Map<string, Entry>();
@@ -83,7 +87,7 @@ export function fixText(s: string | undefined | null): string {
   return out;
 }
 
-// ---- shared helpers ----------------------------------------------------------
+// shared helpers
 
 const GENERIC = '#5B7290';
 const hex = (c?: string) => {
@@ -93,19 +97,47 @@ const hex = (c?: string) => {
   const l = h.toLowerCase();
   return l === '#ffffff' || l === '#000000' ? GENERIC : h;
 };
-export const mono = (s: string) =>
-  (s || '?').replace(/[^A-Za-z ]/g, '').split(' ').filter(Boolean).map((w) => w[0]).join('').slice(0, 3).toUpperCase() || (s || '?').slice(0, 3).toUpperCase();
+// A three-letter code for a team, the way score apps abbreviate: one word gives
+// its first three letters (England → ENG, Arsenal → ARS), two give the first
+// letter and the next word's first two (Manchester United → MUN, Real Madrid →
+// RMA), three or more give initials. Initials alone turned "England" into "E".
+export const mono = (s: string) => {
+  const words = (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9 ]/g, ' ')
+    .split(/\s+/).filter((w) => w && !/^(fc|cf|sc|ac|afc|fk|sk|cd|ca|club|de|the)$/i.test(w));
+  if (!words.length) return (s || '?').slice(0, 3).toUpperCase();
+  const code = words.length === 1 ? words[0].slice(0, 3)
+    : words.length === 2 ? words[0][0] + words[1].slice(0, 2)
+    : words.slice(0, 3).map((w) => w[0]).join('');
+  return code.toUpperCase();
+};
 
 export const ymd = (d: Date) =>
   `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
 
 const hhmm = (iso: string) => {
   const d = new Date(iso);
+  // An unparseable date is not 00:00 and it is certainly not "NaN:NaN", which is
+  // what getHours() on an Invalid Date renders into the time column. A feed that
+  // filed no kick-off gets an empty label, which every status helper downstream
+  // (started/finished/notStarted in data/day.ts) already reads as "unknown".
+  if (!isFinite(d.getTime())) return '';
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 };
 
 // scoreboard status → { live, label }. `displayClock` is the running match
 // minute — this is what makes the LIVE list tick.
+// A shootout only names the result when it actually settled it. A pre-season
+// friendly holds one whatever the score — Arsenal 2-3 Dortmund, 2026-08-09, won
+// by Dortmund inside ninety and then taken to spot kicks anyway — and labelling
+// that "PEN" says the tie was decided on penalties, which is the one thing that
+// did not happen. Level, and the shootout decided it; decisive, and it is FT.
+const levelScore = (comp: any): boolean => {
+  const cs: any[] = comp?.competitors || [];
+  const h = parseInt(String(cs[0]?.score ?? ''), 10);
+  const a = parseInt(String(cs[1]?.score ?? ''), 10);
+  return isFinite(h) && isFinite(a) && h === a;
+};
+
 function statusOf(comp: any): { live: boolean; label: string; state: string } {
   const st = comp?.status || {};
   const ty = st.type || {};
@@ -116,11 +148,24 @@ function statusOf(comp: any): { live: boolean; label: string; state: string } {
     const clock = String(st.displayClock || '').trim();
     return { live: true, label: clock ? clock.replace(/'?$/, "'") : 'LIVE', state };
   }
-  if (state === 'post') return { live: false, label: ty.completed ? 'FT' : (ty.shortDetail || 'FT'), state };
+  if (state === 'post') {
+    // "AET" and "PEN" are the result, not decoration: a 1-2 after extra time and
+    // a 1-2 in ninety minutes are different matches. `completed` is true for both,
+    // so collapsing everything completed to "FT" threw the distinction away.
+    const short = String(ty.shortDetail || '').trim();
+    if (/aet|pen|shootout/i.test(short) || /aet|pen|shootout/i.test(String(ty.name || ''))) {
+      const pens = /pen|shootout/i.test(`${short} ${ty.name || ''}`);
+      // AET stands whatever the score — a 3-2 after extra time is still a match
+      // that went to extra time. Only the shootout has to have decided anything.
+      if (!pens) return { live: false, label: 'AET', state };
+      if (levelScore(comp)) return { live: false, label: 'PEN', state };
+    }
+    return { live: false, label: ty.completed ? 'FT' : (short || 'FT'), state };
+  }
   return { live: false, label: hhmm(comp.date), state };
 }
 
-// ---- Home rows / sections ----------------------------------------------------
+// Home rows / sections
 
 export type EspnRow = ReturnType<typeof espnRow>;
 
@@ -136,6 +181,7 @@ export function espnRow(ev: any, league: string) {
   const logo = (c: any) => (c?.team?.logo ? { uri: c.team.logo } : undefined);
   const score = (c: any) => (s.state === 'pre' ? '–' : (c?.score ?? '–'));
   const reds = (c: any) => Number(c?.redCards ?? c?.cards?.red ?? 0);
+  const tie = tieOutcome(comp, home, away, name(home), name(away), s.state);
   return {
     nav: { type: 'match', id: `espn:${league}:${ev.id}` } as Nav,
     eventId: String(ev.id), league,
@@ -147,7 +193,68 @@ export function espnRow(ev: any, league: string) {
     awayName: name(away), awayColor: hex(away?.team?.color), awayShort: away?.team?.abbreviation || mono(name(away)), awayLogo: logo(away),
     homeScore: score(home), awayScore: score(away),
     homeRedCards: reds(home), awayRedCards: reds(away),
+    // A shootout is how the tie ended. Without it the row reads "PEN 0 - 0" and
+    // says nothing about who went through.
+    homeShootout: home?.shootoutScore != null ? String(home.shootoutScore) : '',
+    awayShootout: away?.shootoutScore != null ? String(away.shootoutScore) : '',
+    // Who went through, on a tie that has been decided. Empty on everything
+    // else, which is the overwhelming majority of rows.
+    advanced: tie.side,
+    advanceNote: tie.note,
   };
+}
+
+// Which club went through, and how, once a two-legged tie is settled.
+//
+// A knockout round is two fixtures and the second one's scoreline does not
+// decide it: "Lyon 1-2 Fenerbahce" is a result, not an outcome, and a list of
+// results was the only thing this app showed for a qualifying round. ESPN's
+// scoreboard publishes the aggregate on each competitor, a shootout score when
+// it went that far, and a note that reads "2nd Leg - Fenerbahce win 3-2 on
+// aggregate" — measured 2026-08-29 over the Champions League and Europa League
+// play-off rounds, every decided tie carried one.
+//
+// The note is what gates this. An aggregate on its own also appears on a first
+// leg, where it equals the score and nobody has gone through yet; the note is
+// only written when the tie is over. Nothing is inferred: no note, no marker.
+const TIE_NOTE = /\b(aggregate|penalties|away goals)\b/i;
+
+function tieOutcome(
+  comp: any,
+  home: any,
+  away: any,
+  homeName: string,
+  awayName: string,
+  state: string
+): { side: '' | 'home' | 'away'; note: string } {
+  const none = { side: '' as const, note: '' };
+  // Only a finished match can have finished a tie.
+  if (state !== 'post') return none;
+  const notes: any[] = Array.isArray(comp?.notes) ? comp.notes : [];
+  const text = fixText(String(notes.find((n) => TIE_NOTE.test(String(n?.text || '')))?.text || ''));
+  if (!text) return none;
+  const side = home?.winner ? 'home' : away?.winner ? 'away' : '';
+  if (!side) return none;
+  const winner = side === 'home' ? home : away;
+  const loser = side === 'home' ? away : home;
+  const win = side === 'home' ? homeName : awayName;
+  // The note's own wording is ESPN's and includes the leg ("2nd Leg - …"), which
+  // is noise on a row that already shows the fixture. The figures are rebuilt
+  // from the fields instead, and only the *manner* is read off the note.
+  const pens = /penalties/i.test(text);
+  const agg = [winner?.aggregateScore, loser?.aggregateScore];
+  const sh = [winner?.shootoutScore, loser?.shootoutScore];
+  if (pens && sh[0] != null && sh[1] != null) {
+    const level = agg[0] != null && agg[1] != null ? `${agg[0]}-${agg[1]} on aggregate, ` : '';
+    return { side, note: `${win} through ${level}${sh[0]}-${sh[1]} on penalties` };
+  }
+  if (agg[0] != null && agg[1] != null) {
+    const how = /away goals/i.test(text) ? ' on away goals' : ' on aggregate';
+    return { side, note: `${win} through ${agg[0]}-${agg[1]}${how}` };
+  }
+  // A decided tie whose figures ESPN did not publish still says who went
+  // through, which is the part that matters.
+  return { side, note: `${win} through` };
 }
 
 // `logo` is the competition's real badge, when any of the three sources has one.
@@ -176,28 +283,69 @@ async function allEventsFor(day: string, ttl: number): Promise<any[]> {
 // league is resolved through the generated id → slug map (data/espnLeagues.ts).
 // An id the map has never seen still gets a section rather than being dropped —
 // it just falls back to the league id for a name and can't deep-link.
+/**
+ * The division of a tiered competition a fixture belongs to, as a word.
+ *
+ * ESPN files the group on the fixture — `competitions[0].group.name` is "Group
+ * A2", "Group B3", "Group D1" — and the letter in front of the number is the
+ * division. It is the only place the division appears: the competition is one
+ * ESPN league ("UEFA Nations League", id 2395) covering all four of them, so a
+ * single section mixed teams four tiers apart. Flashscore publishes them as four
+ * separate sections ("UEFA Nations League - League A"), which is what this
+ * reproduces.
+ *
+ * Deliberately narrow: only a group named with one letter and then digits. A
+ * competition whose groups are plain "Group A", "Group B" is a group stage, not a
+ * set of divisions, and splitting that would break every group-stage cup there
+ * is.
+ */
+const divisionOf = (comp: any): string => {
+  const m = /^group\s+([a-z])\d+$/i.exec(String(comp?.group?.name || '').trim());
+  return m ? `League ${m[1].toUpperCase()}` : '';
+};
+
 function sectionsFrom(events: any[], filter?: (ev: any) => boolean): Sec[] {
-  const groups = new Map<string, { meta: EspnLeagueMeta | undefined; id: string; events: any[] }>();
+  const groups = new Map<string, {
+    meta: EspnLeagueMeta | undefined; id: string; division: string; events: any[];
+  }>();
   for (const e of events) {
     if (filter && !filter(e)) continue;
     const id = leagueIdFromUid(e?.uid);
     const meta = ESPN_LEAGUE_BY_ID.get(id);
-    const key = meta?.slug || 'id:' + id;
-    const g = groups.get(key) || { meta, id, events: [] };
+    const division = divisionOf(e?.competitions?.[0]);
+    // The division is part of the section's identity, so each one gets its own
+    // header, its own rank position and its own link.
+    const key = (meta?.slug || 'id:' + id) + (division ? `#${division}` : '');
+    const g = groups.get(key) || { meta, id, division, events: [] };
     g.events.push(e);
     groups.set(key, g);
   }
   const secs = [...groups.entries()].map(([key, g]) => {
-    const name = g.meta?.name || `League ${g.id || '?'}`;
+    const base = g.meta?.name || `League ${g.id || '?'}`;
+    // Flashscore's own wording, because it reads correctly out loud and keeps the
+    // competition's name in front where the eye looks for it.
+    const name = g.division ? `${base} - ${g.division}` : base;
     return {
-      name, country: g.meta?.country || '', mono: mono(name), color: colorFor(key),
-      nav: { type: 'none' } as Nav,
+      name, country: g.meta?.country || '', mono: mono(base), color: colorFor(key),
+      // Named, not identified: ESPN's league ids are its own and the competition
+      // page is keyed on FotMob's, so the nav carries the name and the country
+      // and data/league.ts resolves it once. The country is part of it because
+      // half the divisions on earth are called "Premier League".
+      //
+      // A division is appended after a `#`, which the competition screen reads to
+      // open on that division. The competition name itself stays clean so the
+      // lookup is unaffected.
+      nav: {
+        type: 'competition',
+        id: `name:${base}${g.meta?.country ? `@${g.meta.country}` : ''}${g.division ? `#${g.division}` : ''}`,
+      } as Nav,
       rank: g.meta?.rank ?? 999,
       matches: g.events.map((e) => espnRow(e, g.meta?.slug || key)),
     };
   });
   // Big leagues first (the generated `rank`), then everything else by name, so a
-  // 380-match Saturday still opens on the competitions people came for.
+  // 380-match Saturday still opens on the competitions people came for. Divisions
+  // of one competition share a rank and sort A, B, C, D by name.
   secs.sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
   return secs;
 }
@@ -247,7 +395,7 @@ export async function espnFind(
   return hit;
 }
 
-// ---- Match detail ------------------------------------------------------------
+// Match detail
 
 export type EspnPlayer = {
   id: string;
@@ -261,6 +409,8 @@ export type EspnPlayer = {
 };
 export type EspnBenchPlayer = {
   id: string; num: string; name: string; subOn: boolean; subMin: number | null;
+  /** The provider's own player id ("fs:/player/.../"), when it publishes one. */
+  pid?: string;
   flag?: string; country?: string;
   // A substitute who came on and scored is one of the more interesting rows on
   // the page, and the bench card was the only place that said nothing about it.
@@ -271,11 +421,34 @@ export type EspnBenchPlayer = {
   photo?: string; photoAlt?: string;
 };
 export type EspnStatGroup = { title: string; rows: { label: string; homeVal: string; awayVal: string; homePct: number; awayPct: number }[] };
-export type EspnCommentary = { minute: string; text: string; isGoal: boolean };
+export type EspnCommentary = {
+  minute: string; text: string; isGoal: boolean;
+  /**
+   * The Opta play behind the line, where there is one: `play.type.type` verbatim
+   * ("shot-on-target", "corner-awarded", "foul", …), the side it is filed
+   * against, and the minute as a number.
+   *
+   * The commentary itself only ever needed the sentence. These three carry the
+   * match's pressure — a hundred-odd attributed, timed incidents, which is the
+   * one thing on this screen a momentum graph can be built out of when FotMob
+   * has not published one of its own. See data/momentum.ts.
+   */
+  kind?: string;
+  side?: 'home' | 'away' | '';
+  min?: number;
+};
 
 export type EspnMatchView = {
   league: string; leagueName: string; leagueCountry: string; round: string;
   live: boolean; statusLabel: string; state: string; progress: number; minute: number | null;
+  /**
+   * Seconds played, as ESPN reports them. `minute` is this rounded, which is all
+   * a list row needs; the match screen counts on from here so its clock runs in
+   * seconds between polls rather than jumping a minute at a time.
+   *
+   * Zero when the fixture is not running, and frozen by ESPN at half time.
+   */
+  clock: number;
   kickoff: string; // ISO — used to join against other providers
   home: { name: string; short: string; color: string; logo?: string; score: string; form?: string };
   away: { name: string; short: string; color: string; logo?: string; score: string; form?: string };
@@ -287,10 +460,55 @@ export type EspnMatchView = {
   homeLineup: EspnPlayer[]; awayLineup: EspnPlayer[];
   benchHome: EspnBenchPlayer[];
   benchAway: EspnBenchPlayer[];
-  substitutions: { min: string; on: string; off: string; color: string; isHome: boolean }[];
+  /**
+   * `onId`/`offId` are ESPN's own athlete ids, and they are the same ids the XI
+   * and bench rows are built with (EspnPlayer.id). Without them the match screen
+   * had only the two names a substitution publishes, and had to guess its way
+   * back to the row by surname — which misses a spelling difference and refuses
+   * outright when two players in one squad share a surname. Empty for a
+   * substitution ESPN filed without an athlete.
+   */
+  substitutions: { min: string; on: string; off: string; onId: string; offId: string; color: string; isHome: boolean }[];
   hasLineups: boolean;
   info: { label: string; value: string }[];
   tableRows: TableRowVM[]; hasTable: boolean; tableNote: string; tableGroup: string;
+  /** Set only for a two-legged tie. See tieFrom(). */
+  tie?: EspnTie;
+  /** Every kick of the shootout, in the order taken, when ESPN lists them. */
+  shootoutKicks?: { player: string; isHome: boolean; scored: boolean; home: number; away: number }[];
+  /** Shootout score, when the tie was settled on penalties. */
+  shootoutHome: string;
+  shootoutAway: string;
+  /** Which side won this match, once it is over. */
+  winner: 'home' | 'away' | '';
+};
+
+// A knockout tie played over two matches.
+//
+// A second leg is unreadable without the first: 1-0 means one thing after a 3-0
+// away win and the opposite after a 3-0 defeat. ESPN publishes all of it —
+// `notes` carries the leg's own name, `series` the leg number and the running
+// aggregate, and `seasonseries` the head-to-head that contains the first leg's
+// scoreline.
+export type EspnTie = {
+  leg: number;
+  legs: number;
+  /** "1st Leg" / "2nd Leg", as the competition itself words it. */
+  label: string;
+  /** Aggregate so far, from this fixture's home and away sides. */
+  aggHome: number | null;
+  aggAway: number | null;
+  /** The earlier leg's score, stated from this fixture's home/away sides. */
+  firstHome: string;
+  firstAway: string;
+  /**
+   * Which side goes through, which is not always which side won tonight — the
+   * whole reason this is worth showing. ESPN marks it on the series, separately
+   * from the match result.
+   */
+  advancing: 'home' | 'away' | '';
+  /** The competition's own sentence, e.g. "Slovan Bratislava win 3-2 on aggregate". */
+  outcome: string;
 };
 
 const FORMATION_ROWS: Record<string, number[]> = {
@@ -327,7 +545,7 @@ export function placeXY(rows: number[], isHome: boolean): { x: number; y: number
   return out;
 }
 
-// ---- lineup placement --------------------------------------------------------
+// lineup placement
 //
 // `formationPlace` looks like a pitch order but is really a shirt-slot number
 // (2 = RB, 3 = LB, 4 = LM …), so filling formation rows in that order drops
@@ -441,6 +659,9 @@ export function repitch<T extends { x: number; y: number; pos?: string; num?: nu
 }
 
 const shortName = (a: any) => fixText(a?.shortName || a?.displayName || a?.fullName || '');
+// The unabbreviated name, for the player screen's lookup. `shortName` above is
+// "B. Saka", which is what fits a lineup card and what no directory can find.
+const fullName = (a: any) => fixText(a?.fullName || a?.displayName || '');
 // keyEvents carry only { id, displayName } while rosters carry shortName/fullName,
 // so athlete id is the only reliable key to join the two on.
 const athId = (a: any) => String(a?.id ?? '');
@@ -453,7 +674,8 @@ function abbrev(full: string): string {
   return `${parts[0][0]}. ${parts[parts.length - 1]}`;
 }
 const eventName = (a: any) => abbrev(fixText(a?.displayName || a?.shortName || ''));
-const ratingBg = (v: number) => (v >= 7.5 ? '#1F9D55' : v >= 6.5 ? '#3D7EDB' : v >= 6 ? '#8892A4' : '#E0483E');
+// One scale for the whole app (data/rating.ts).
+const ratingBg = ratingScale;
 
 // Per-player match rating. ESPN publishes no rating for soccer, so derive a
 // readable one from the stats it does publish (goals, assists, cards, fouls).
@@ -517,6 +739,40 @@ function cancelledGoalDetail(text: string): string | undefined {
   return reason ? `${label} · ${reason}` : label;
 }
 
+// The shootout, kick by kick. ESPN's timeline stops at "Penalty Shootout begins",
+// but the summary carries a `shootout` list per team — every taker and whether
+// it went in. It is the only record for most ties: FotMob, which the screen asks
+// first, files kicks only for the bigger competitions (none for any of the seven
+// EFL Trophy shootouts on 2026-10-06). The kick ids run in the order the kicks
+// were taken, across both teams, so they give the true order — which side went
+// first included.
+function shootoutKicksFrom(sum: any, homeTeamId: string, homeName: string) {
+  const teams: any[] = Array.isArray(sum?.shootout) ? sum.shootout : [];
+  const kicks: { id: number; n: number; player: string; isHome: boolean; scored: boolean }[] = [];
+  for (const tm of teams) {
+    const isHome = String(tm?.id || '') === homeTeamId || (!!homeName && fixText(String(tm?.team || '')) === homeName);
+    for (const sh of tm?.shots || []) {
+      const player = fixText(String(sh?.player || ''));
+      if (!player) continue;
+      kicks.push({ id: Number(sh?.id) || 0, n: Number(sh?.shotNumber) || 0, player, isHome, scored: !!sh?.didScore });
+    }
+  }
+  kicks.sort((a, b) => (a.id && b.id ? a.id - b.id : a.n - b.n || Number(b.isHome) - Number(a.isHome)));
+  let h = 0, a = 0;
+  return kicks.map((k) => {
+    if (k.scored) { if (k.isHome) h++; else a++; }
+    return { player: k.player, isHome: k.isHome, scored: k.scored, home: h, away: a };
+  });
+}
+
+// The break that comes before each period, by ESPN's period number.
+const PERIOD_BREAK: Record<number, string> = {
+  2: 'Half time',
+  3: 'Full time  ·  Extra time',
+  4: 'Extra time  ·  half time',
+  5: 'Penalty shootout',
+};
+
 // keyEvents → the shared Timeline rows (goals with assist + running score,
 // cards, substitutions), chronological, with a half-time divider.
 function timelineFrom(keyEvents: any[], homeTeamId: string, homeColor: string, awayColor: string, homeName: string, awayName: string): TimelineRow[] {
@@ -532,6 +788,8 @@ function timelineFrom(keyEvents: any[], homeTeamId: string, homeColor: string, a
     const b = parseInt(base, 10);
     return isNaN(b) ? 0 : (b + (parseInt(added || '0', 10) || 0) / 100) * 60;
   };
+  // Which break precedes each period.
+  let marked = 1;
   const evs = [...(keyEvents || [])].sort(
     (a, b) => (a.period?.number || 0) - (b.period?.number || 0) || clockOf(a) - clockOf(b));
   const rows: TimelineRow[] = [];
@@ -542,7 +800,15 @@ function timelineFrom(keyEvents: any[], homeTeamId: string, homeColor: string, a
     const accent = isHome ? homeColor : awayColor;
     const side = isHome ? homeName : awayName;
     const period = e.period?.number || 1;
-    if (period >= 2 && !htDone) { rows.push({ kind: 'divider', label: 'Half time' }); htDone = true; }
+    // ESPN numbers the periods 1-2 for the halves, 3-4 for extra time and 5 for
+    // the shootout. Only half time was ever marked, so extra-time goals ran on
+    // from the second half as though the match had never stopped, and a shootout
+    // appeared as a run of ordinary events.
+    while (marked < period) {
+      marked++;
+      const label = PERIOD_BREAK[marked];
+      if (label) rows.push({ kind: 'divider', label });
+    }
     const minute = formatMinuteLabel(e.clock?.displayValue || e.clock?.value) || `${Math.round((e.clock?.value || 0) / 60)}'`;
     const parts: any[] = e.participants || [];
     if (type === 'substitution') {
@@ -678,7 +944,7 @@ function lineupFrom(
       x, y, num: parseInt(r.jersey, 10) || i + 1, name,
       pos: r.position?.displayName || r.position?.name || '',
       rating: rt, ratingBg: ratingBg(parseFloat(rt)),
-      nav: { type: 'player', name, teamId: teamKey, num: parseInt(r.jersey, 10) || i + 1, pos: r.position?.displayName || '' } as Nav,
+      nav: { type: 'player', name, teamId: teamKey, num: parseInt(r.jersey, 10) || i + 1, pos: r.position?.displayName || '', full: fullName(r.athlete), pid: id ? `espn:${id}` : '', photo: headshotOf(r.athlete) || '', country: nat?.country || '', flag: nat?.flag || '', rating: rt, goals, assists } as Nav,
       goals, assists, subOff: !!r.subbedOut, subMin: subMinOf(id, 'off'),
       flag: nat?.flag, country: nat?.country, photoAlt: headshotOf(r.athlete),
     };
@@ -820,18 +1086,49 @@ export function espnMatchView(
   const ref = (gi.officials || []).find((o: any) => /referee/i.test(o.position?.name || ''))?.displayName;
   const info: { label: string; value: string }[] = [];
   const kickoff = comp.date ? new Date(comp.date) : null;
-  if (kickoff) info.push({ label: 'Kick-off', value: kickoff.toLocaleString() });
+  if (kickoff) info.push({ label: 'Kick-off', value: kickoffText(kickoff) });
   if (gi.venue?.fullName) info.push({ label: 'Stadium', value: fixText(gi.venue.fullName) });
   const city = [gi.venue?.address?.city, gi.venue?.address?.country].filter(Boolean).join(', ');
   if (city) info.push({ label: 'Location', value: fixText(city) });
   if (ref) info.push({ label: 'Referee', value: fixText(ref) });
-  if (gi.attendance) info.push({ label: 'Attendance', value: String(gi.attendance) });
+  if (gi.attendance) info.push({ label: 'Attendance', value: String(gi.attendance).replace(/\B(?=(\d{3})+(?!\d))/g, ',') });
   if (meta) info.push({ label: 'Competition', value: `${meta.name} · ${meta.country}` });
+
+  // Which side an Opta play is filed against. The feed names the team on the
+  // play itself and nowhere else, so this is a name compare against the two
+  // clubs on screen — both come out of the same document, so they match outright
+  // far more often than any cross-source join does.
+  const sideOfPlay = (p: any): 'home' | 'away' | '' => {
+    const n = fixText(p?.team?.displayName || p?.team?.name || '').toLowerCase();
+    if (!n) return '';
+    const h = homeName.toLowerCase(), a = awayName.toLowerCase();
+    if (n === h) return 'home';
+    if (n === a) return 'away';
+    if (h.includes(n) || n.includes(h)) return 'home';
+    if (a.includes(n) || n.includes(a)) return 'away';
+    return '';
+  };
+  // "45+2'" → 47. The clock in seconds is the more precise reading but rounds
+  // stoppage back into the period ("45+2'" is 45:xx there), and a momentum graph
+  // is drawn along the label's minutes.
+  const minuteOfPlay = (label: string): number => {
+    const m = /^(\d+)(?:\+(\d+))?/.exec(String(label || '').trim());
+    return m ? Number(m[1]) + Number(m[2] || 0) : 0;
+  };
 
   const commentary: EspnCommentary[] = (sum?.commentary || []).map((c: any) => ({
     minute: String(c.time?.displayValue || '').replace(/'?$/, "'"),
     text: fixText(c.text),
-    isGoal: !!c.play?.scoringPlay,
+    // `scoringPlay` is set on keyEvents but not on the commentary's own plays,
+    // so on its own it marked no line at all. The play type ("goal---header",
+    // "own-goal") and the line itself ("Goal! Kazakhstan 0, Faroe Islands 1.")
+    // are what the commentary actually carries.
+    isGoal: !!c.play?.scoringPlay
+      || /^(goal|own-goal|penalty---scored)/i.test(String(c.play?.type?.type || ''))
+      || /^(goal!|own goal)/i.test(String(c.text || '').trim()),
+    kind: String(c.play?.type?.type || ''),
+    side: sideOfPlay(c.play),
+    min: minuteOfPlay(c.time?.displayValue),
   })).reverse(); // newest first
 
   const table = standings ? tableFrom(standings, homeName, awayName, teamColors) : { rows: [], groupName: '' };
@@ -854,10 +1151,16 @@ export function espnMatchView(
     formationHome: hl?.formation || '', formationAway: al?.formation || '',
     homeLineup: hl?.xi || [], awayLineup: al?.xi || [],
     benchHome: hl?.bench || [], benchAway: al?.bench || [],
-    substitutions: buckets.subs.map((x) => ({ min: String(x.min), on: x.on, off: x.off, color: x.isHome ? homeColor : awayColor, isHome: x.isHome })),
+    substitutions: buckets.subs.map((x) => ({ min: String(x.min), on: x.on, off: x.off, onId: x.onId || '', offId: x.offId || '', color: x.isHome ? homeColor : awayColor, isHome: x.isHome })),
     hasLineups: !!(hl && hl.xi.length),
     info,
     tableRows, hasTable: tableRows.length > 0, tableNote, tableGroup: table.groupName,
+    clock: Number(comp?.status?.clock) || 0,
+    shootoutKicks: shootoutKicksFrom(sum, homeTeamId, homeName),
+    shootoutHome: homeC?.shootoutScore != null ? String(homeC.shootoutScore) : '',
+    shootoutAway: awayC?.shootoutScore != null ? String(awayC.shootoutScore) : '',
+    winner: homeC?.winner === true ? 'home' : awayC?.winner === true ? 'away' : '',
+    tie: tieFrom(sum, comp, homeTeamId, String(awayC?.team?.id || '')),
   };
 }
 
@@ -890,8 +1193,68 @@ export async function espnPulse(league: string, eventId: string, ttl = 1_000): P
   }
 }
 
+
+// Pull the tie out of an ESPN summary, or null when the fixture is a one-off.
+//
+// Everything is mapped back onto *this* fixture's home and away sides: ESPN keys
+// the aggregate and the earlier leg by team id, and the venue swaps between legs,
+// so reading them positionally would print the first leg backwards half the time.
+function tieFrom(sum: any, comp: any, homeId: string, awayId: string): EspnTie | undefined {
+  const series = (comp?.series || []).find((x: any) => Number(x?.totalCompetitions) > 1);
+  const note = (comp?.notes || []).map((n: any) => String(n?.headline || '')).find((h: string) => /leg/i.test(h));
+  if (!series && !note) return undefined;
+
+  const legs = Number(series?.totalCompetitions) || 2;
+  const leg = Number(series?.leg) || (/2nd|second/i.test(note || '') ? 2 : 1);
+
+  const aggOf = (id: string): number | null => {
+    const c = (series?.competitors || []).find((x: any) => String(x?.id) === id);
+    const v = Number(c?.aggregateScore);
+    return isFinite(v) ? v : null;
+  };
+
+  // The earlier leg is the most recent finished head-to-head before this one.
+  // Bounded to a couple of months so a meeting from a previous season cannot be
+  // mistaken for it.
+  let firstHome = '', firstAway = '';
+  const kickoff = Date.parse(comp?.date || '');
+  const played = (sum?.seasonseries?.[0]?.events || [])
+    .filter((e: any) => e?.statusType?.completed)
+    .map((e: any) => ({ at: Date.parse(e?.date || ''), e }))
+    .filter((x: any) => isFinite(x.at) && (!isFinite(kickoff) || (x.at < kickoff && kickoff - x.at < 70 * 24 * 3600_000)))
+    .sort((a: any, b: any) => b.at - a.at);
+  const prev = played[0]?.e;
+  if (prev) {
+    const scoreOfTeam = (id: string) => {
+      const c = (prev.competitors || []).find((x: any) => String(x?.id ?? x?.team?.id) === id);
+      return c?.score != null ? String(c.score) : '';
+    };
+    firstHome = scoreOfTeam(homeId);
+    firstAway = scoreOfTeam(awayId);
+  }
+
+  const wonSeries = (id: string) =>
+    (series?.competitors || []).some((x: any) => String(x?.id) === id && x?.winner === true);
+
+  // The headline reads "2nd Leg - Slovan Bratislava win 3-2 on aggregate"; the
+  // half after the dash is the sentence worth printing.
+  const outcome = String(note || '').split(/\s+-\s+/).slice(1).join(' - ').trim();
+
+  return {
+    leg,
+    legs,
+    label: note || `${leg === 2 ? '2nd' : '1st'} Leg`,
+    aggHome: aggOf(homeId),
+    aggAway: aggOf(awayId),
+    firstHome,
+    firstAway,
+    advancing: wonSeries(homeId) ? 'home' : wonSeries(awayId) ? 'away' : '',
+    outcome,
+  };
+}
+
 export async function espnMatch(league: string, eventId: string, live = true): Promise<EspnMatchView> {
-  const sum = await espnGet<any>(espnEp.summary(league, eventId), live ? 8_000 : 5 * 60_000);
+  const sum = await espnGet<any>(espnEp.summary(league, eventId), live ? 4_000 : 5 * 60_000);
   const teamIds: string[] = (sum?.header?.competitions?.[0]?.competitors || [])
     .map((c: any) => String(c?.team?.id || '')).filter(Boolean);
   const [standings, colors, nations] = await Promise.all([

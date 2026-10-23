@@ -1,0 +1,30 @@
+name = "fastscore-news"
+main = "src/index.ts"
+compatibility_date = "2026-10-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Every 30 minutes: gather the feeds, write articles for stories not written yet.
+[triggers]
+crons = ["*/30 * * * *"]
+
+# Where the written articles live. Create it once with
+#   npx wrangler kv namespace create NEWS
+# and paste the id it prints here.
+[[kv_namespaces]]
+binding = "NEWS"
+id = "PASTE_KV_NAMESPACE_ID_HERE"
+
+[vars]
+# The DeepSeek model that writes. deepseek-v4-pro writes better; deepseek-flash
+# costs about a fifth as much.
+DEEPSEEK_MODEL = "deepseek-v4-pro"
+# How many new articles one run may write. Each costs about $0.01–0.02 on
+# deepseek-v4-pro, so 4 every 30 minutes caps spending under $4 a day; in
+# practice far fewer stories are new each run.
+MAX_NEW_PER_RUN = "4"
+# How many articles are kept and served to the app.
+KEEP = "60"
+
+# Secrets (never in this file):
+#   npx wrangler secret put DEEPSEEK_API_KEY
+#   npx wrangler secret put RUN_KEY          (any password; lets you trigger a run by hand)

@@ -1,13 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, Image, ScrollView, ActivityIndicator, StyleSheet, useWindowDimensions, NativeSyntheticEvent, NativeScrollEvent } from 'react-native';
+import { View, Text, ScrollView, ActivityIndicator, StyleSheet, useWindowDimensions, NativeSyntheticEvent, NativeScrollEvent } from 'react-native';
+import { Image } from 'expo-image';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import Pressable from './Pressable';
+import type { ScrollViewInstance } from 'react-native';
+import { leagueNavForName } from '../data/league';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BackButton, DecorCircles, UnderlineTabs, InfoRow } from './detail';
-import { Card, SectionLabel, StatBars, Avatar, BenchFace } from './ui';
+import { BackButton, UnderlineTabs, InfoRow } from './detail';
+import PageSkeleton from './PageSkeleton';
+import { Card, SectionLabel, StatBars, Avatar, BenchFace, go } from './ui';
 import Timeline from './Timeline';
+import VenueCard, { useVenue, venueNav } from './VenueCard';
 import Pitch from './Pitch';
 import { bzzMatch, type BzzMatchView } from '../data/bzz';
 import { fmbSupplement, fmbFind, asPitch, asBench, ratingColor, type FmbSupplement } from '../data/fmb';
+import { rowTier, displayTeamName } from '../data/tier';
+import { calledOff } from '../data/day';
+import { coachPhotoFor, sameCoach } from '../data/coach';
+import { finalLabel } from '../data/status';
 import { useTheme } from '../store';
 import { fonts } from '../theme';
 import type { Theme } from '../theme/theme';
@@ -28,7 +39,7 @@ export default function BzzMatch({ id }: { id: string }) {
   const t = useTheme();
   const styles = useMemo(() => makeStyles(t), [t]);
   const { width } = useWindowDimensions();
-  const pagerRef = useRef<ScrollView>(null);
+  const pagerRef = useRef<ScrollViewInstance>(null);
   const isProgrammaticScroll = useRef(false);
 
   const [v, setV] = useState<BzzMatchView | null>(null);
@@ -70,6 +81,26 @@ export default function BzzMatch({ id }: { id: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [teams]);
 
+  // Bzzoiro names the coaches but has no faces. FotMob's match sheet gives one
+  // when it names the same man; otherwise the club's current coach does, when
+  // the names agree (see coachPhotoFor).
+  const [coachFaces, setCoachFaces] = useState<{ home: string; away: string }>({ home: '', away: '' });
+  useEffect(() => {
+    if (!v) return;
+    let on = true;
+    const faceOf = (side: 'home' | 'away') => {
+      const name = side === 'home' ? v.coachHome : v.coachAway;
+      const fmb = faces?.[side];
+      if (fmb?.coachPhoto && (!name || sameCoach(name, fmb.coach))) return Promise.resolve(fmb.coachPhoto);
+      return name ? coachPhotoFor(side === 'home' ? v.home.name : v.away.name, name) : Promise.resolve('');
+    };
+    Promise.all([faceOf('home'), faceOf('away')])
+      .then(([home, away]) => { if (on) setCoachFaces({ home, away }); })
+      .catch(() => {});
+    return () => { on = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [teams, v?.coachHome, v?.coachAway, faces?.home?.coachPhoto, faces?.away?.coachPhoto]);
+
   const hasLineups = v ? (v.hasLineups || !!(faces?.home?.xi.length || faces?.away?.xi.length)) : false;
   const tabDefs = v ? [
     { id: 'summary', label: 'Summary' },
@@ -98,14 +129,23 @@ export default function BzzMatch({ id }: { id: string }) {
     updateTabFromOffset(e.nativeEvent.contentOffset.x);
   };
 
-  if (!v) {
-    return (
-      <View style={[styles.root, { alignItems: 'center', justifyContent: 'center' }]}>
-        <View style={{ position: 'absolute', top: insets.top + 6, left: 16 }}><BackButton /></View>
-        {err ? <Text style={styles.note}>Couldn’t load this match right now.</Text> : <ActivityIndicator color={t.accent} />}
-      </View>
-    );
-  }
+  const stadiumName = v?.info.find((r) => r.label === 'Stadium')?.value || faces?.venue?.name || '';
+  const ground$ = useVenue(stadiumName, v?.home.name || '');
+  const refNav = (name: string) => ({
+    type: 'referee' as const,
+    name,
+    matchId: String(id).startsWith('fmb:') ? String(id).slice(4) : '',
+    home: v?.home.name || '',
+    away: v?.away.name || '',
+    at: v?.kickoff ? Date.parse(String(v.kickoff)) || 0 : 0,
+  });
+
+  if (!v) return <PageSkeleton variant="match" failed={!!err} failedTitle="Couldn't load this match" />;
+
+  // Postponed / abandoned / suspended, named the same way the list and the ESPN
+  // screen name it. See calledOff() in data/day.ts.
+  const off = calledOff(v.statusLabel || '');
+  const offScoreless = !!off && !(Number(v.home.score) > 0 || Number(v.away.score) > 0);
 
   // Photos and nationality are FotMob-only; its rating is the fallback for the
   // odd player Bzzoiro has no rating for. Matched on shirt number, surname next.
@@ -145,45 +185,45 @@ export default function BzzMatch({ id }: { id: string }) {
   return (
     <View style={styles.root}>
       <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 12, backgroundColor: '#0B1626', overflow: 'hidden' }}>
-        <LinearGradient colors={[hexA(HOME_COLOR, 0.95), hexA(HOME_COLOR, 0)]} start={{ x: 0, y: 0 }} end={{ x: 0.85, y: 0.9 }} style={StyleSheet.absoluteFill} />
-        <LinearGradient colors={[hexA(AWAY_COLOR, 0), hexA(AWAY_COLOR, 0.95)]} start={{ x: 0.15, y: 0.1 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+        <LinearGradient colors={[hexA(HOME_COLOR, 0.45), hexA(HOME_COLOR, 0)]} start={{ x: 0, y: 0 }} end={{ x: 0.85, y: 0.9 }} style={StyleSheet.absoluteFill} />
+        <LinearGradient colors={[hexA(AWAY_COLOR, 0), hexA(AWAY_COLOR, 0.45)]} start={{ x: 0.15, y: 0.1 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
         <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(11,22,38,0.30)' }]} />
-        <DecorCircles />
 
         <View style={styles.compRow}>
           <BackButton />
-          <View style={{ flex: 1 }}>
+          {/* The competition opens its own page, the same way it does on the
+              other match screens. */}
+          <Pressable style={{ flex: 1 }} disabled={!v.league} onPress={() => go(leagueNavForName(v.league, v.country))}>
             <Text style={styles.compName}>{v.league}</Text>
             <Text style={styles.compMeta}>{v.country}</Text>
-          </View>
+          </Pressable>
         </View>
 
         <View style={styles.scoreGrid}>
           <View style={styles.teamCol}>
             <Avatar size={58} color={HOME_COLOR} label={v.home.short} fontSize={14} ring />
-            <Text style={styles.teamName} numberOfLines={2}>{v.home.name}</Text>
+            <Text style={styles.teamName} numberOfLines={2}>{displayTeamName(v.home.name, rowTier(v.home.name, v.league))}</Text>
           </View>
           <View style={styles.centerCol}>
-            <View style={[styles.statusPill, v.live ? { backgroundColor: t.live } : { backgroundColor: 'rgba(255,255,255,0.16)' }]}>
-              <Text style={styles.statusTxt}>{v.statusLabel}</Text>
+            <View style={[styles.statusPill, v.live ? { backgroundColor: t.live } : off ? { backgroundColor: off.final ? t.red : t.amber } : { backgroundColor: 'rgba(255,255,255,0.16)' }]}>
+              <Text style={styles.statusTxt}>{off ? off.label.toUpperCase() : v.live ? v.statusLabel : finalLabel(v.statusLabel).main}</Text>
             </View>
-            <Text style={styles.score}>{v.sched ? '–  –' : `${v.home.score} : ${v.away.score}`}</Text>
+            <Text style={styles.score} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{v.sched || offScoreless ? '–  –' : `${v.home.score} - ${v.away.score}`}</Text>
+            {off ? (
+              <Text style={styles.offNote}>
+                {off.final
+                  ? (offScoreless ? 'This match was not played' : `Abandoned at ${v.home.score}-${v.away.score}`)
+                  : 'Play is expected to resume'}
+              </Text>
+            ) : null}
           </View>
           <View style={styles.teamCol}>
             <Avatar size={58} color={AWAY_COLOR} label={v.away.short} fontSize={14} ring />
-            <Text style={styles.teamName} numberOfLines={2}>{v.away.name}</Text>
+            <Text style={styles.teamName} numberOfLines={2}>{displayTeamName(v.away.name, rowTier(v.away.name, v.league))}</Text>
           </View>
         </View>
 
-        {v.homeScorers.length || v.awayScorers.length ? (
-          <View style={styles.scorersRow}>
-            <View style={styles.scorersLeft}>{v.homeScorers.map((s, i) => <Text key={i} style={styles.scorerTxt}>{s}</Text>)}</View>
-            <View style={styles.scorerDotWrap}><View style={styles.scorerDot} /></View>
-            <View style={styles.scorersRight}>{v.awayScorers.map((s, i) => <Text key={i} style={styles.scorerTxt}>{s}</Text>)}</View>
-          </View>
-        ) : null}
-
-        <View style={styles.progressTrack}><View style={[styles.progressFill, { width: `${v.progress}%` }]} /></View>
+        {v.live ? <View style={styles.progressTrack}><View style={[styles.progressFill, { width: `${v.progress}%` }]} /></View> : null}
       </View>
 
       <UnderlineTabs tabs={tabDefs} active={tab} onSelect={goToTab} />
@@ -204,18 +244,24 @@ export default function BzzMatch({ id }: { id: string }) {
 
                 {pageTab.id === 'summary' ? (
               <View style={{ gap: 12 }}>
-                <Card style={{ paddingHorizontal: 14, paddingTop: 14, paddingBottom: 6 }}>
-                  <SectionLabel style={{ marginBottom: 6 }}>Key moments</SectionLabel>
+                {v.timeline.length ? (
+                <Card style={{ paddingHorizontal: 8, paddingTop: 14, paddingBottom: 6 }}>
+                  <SectionLabel style={{ marginBottom: 6, marginLeft: 6 }}>Key moments</SectionLabel>
                   {v.timeline.length
-                    ? <Timeline rows={v.timeline} liveMinute={v.live ? v.minute : null} />
-                    : <Text style={styles.note}>{v.sched ? 'Not started yet.' : 'No incidents recorded yet.'}</Text>}
+                    ? <Timeline rows={v.timeline} liveMinute={v.live ? v.minute : null} homeName={v.home.name} awayName={v.away.name} />
+                    : <Text style={styles.note}>{'No key moments yet.'}</Text>}
                 </Card>
+                ) : null}
                 {v.info.length ? (
                   <Card style={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 2 }}>
                     <SectionLabel style={{ marginBottom: 10 }}>Match info</SectionLabel>
-                    {v.info.map((r, i) => <InfoRow key={i} label={r.label} value={r.value} last={i === v.info.length - 1} />)}
+                    {v.info.map((r, i) => {
+                      const toGround = r.label === 'Stadium' && ground$.venue;
+                      return <InfoRow key={i} label={r.label} value={r.value} last={i === v.info.length - 1} chevron={!!toGround || r.label === 'Referee'} onPress={toGround ? () => go(venueNav(stadiumName, ground$.teamId)) : r.label === 'Referee' ? () => go(refNav(r.value)) : undefined} />;
+                    })}
                   </Card>
                 ) : null}
+                {ground$.venue ? <VenueCard venue={ground$.venue} teamId={ground$.teamId} name={stadiumName} /> : null}
               </View>
             ) : null}
 
@@ -223,7 +269,7 @@ export default function BzzMatch({ id }: { id: string }) {
               <View style={{ gap: 12 }}>
                 <Card style={styles.possCard}>
                   <View style={{ alignItems: 'center' }}>
-                    <Text style={[styles.possBig, { color: HOME_COLOR }]}>{v.possHome}%</Text>
+                    <Text style={[styles.possBig, { color: t.text }]}>{v.possHome}%</Text>
                     <Text style={styles.possShort}>{v.home.short}</Text>
                   </View>
                   <View style={{ alignItems: 'center' }}>
@@ -234,7 +280,7 @@ export default function BzzMatch({ id }: { id: string }) {
                     </View>
                   </View>
                   <View style={{ alignItems: 'center' }}>
-                    <Text style={[styles.possBig, { color: AWAY_COLOR }]}>{v.possAway}%</Text>
+                    <Text style={[styles.possBig, { color: t.text }]}>{v.possAway}%</Text>
                     <Text style={styles.possShort}>{v.away.short}</Text>
                   </View>
                 </Card>
@@ -260,7 +306,7 @@ export default function BzzMatch({ id }: { id: string }) {
 
                 {pageTab.id === 'lineups' ? (
                   <View style={{ gap: 12 }}>
-                    <Card style={{ padding: 14 }}>
+                    <Card style={{ padding: 16 }}>
                       <View style={styles.lineHead}>
                         <View style={styles.lineTeam}>
                           <View style={[styles.lineDot, { backgroundColor: HOME_COLOR }]} />
@@ -271,7 +317,6 @@ export default function BzzMatch({ id }: { id: string }) {
                         </View>
                         <View style={{ alignItems: 'center' }}>
                           <Text style={styles.lineXI}>Starting XI</Text>
-                          <Text style={styles.lineHint}>tap a player · badge = rating</Text>
                         </View>
                         <View style={[styles.lineTeam, { flexDirection: 'row-reverse' }]}>
                           <View style={[styles.lineDot, { backgroundColor: AWAY_COLOR }]} />
@@ -312,12 +357,12 @@ export default function BzzMatch({ id }: { id: string }) {
                                   <View style={{ flex: 1 }}>
                                     <View style={[styles.subLine, rev]}>
                                       <BenchFace photo={on.photo} flag={on.flag} color={color} size={22} />
-                                      <Text style={styles.subArrowIn}>↑</Text>
+                                      <MaterialCommunityIcons name="arrow-up-bold" style={styles.subArrowIn} />
                                       <Text style={[styles.subOn, !isHome && { textAlign: 'right' }]} numberOfLines={1}>{s.on}</Text>
                                     </View>
                                     <View style={[styles.subLine, rev]}>
                                       <BenchFace photo={off.photo} flag={off.flag} color={color} size={22} />
-                                      <Text style={styles.subArrowOut}>↓</Text>
+                                      <MaterialCommunityIcons name="arrow-down-bold" style={styles.subArrowOut} />
                                       <Text style={[styles.subOff, !isHome && { textAlign: 'right' }]} numberOfLines={1}>{s.off}</Text>
                                     </View>
                                   </View>
@@ -385,60 +430,57 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   root: { flex: 1, backgroundColor: t.bg },
   compRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 18 },
   compName: { color: '#fff', fontSize: 13, fontFamily: fonts.semibold },
-  compMeta: { color: 'rgba(255,255,255,0.55)', fontSize: 11, letterSpacing: 0.6, textTransform: 'uppercase', fontFamily: fonts.medium },
+  compMeta: { color: 'rgba(255,255,255,0.65)', fontSize: 12, fontFamily: fonts.medium, marginTop: 1 },
   scoreGrid: { flexDirection: 'row', alignItems: 'center' },
   teamCol: { flex: 1, alignItems: 'center', gap: 9 },
-  teamName: { color: '#fff', fontSize: 13, fontFamily: fonts.semibold, textAlign: 'center', lineHeight: 16 },
-  centerCol: { alignItems: 'center', gap: 8, minWidth: 120 },
+  // Matches the EspnMatch header: the two clubs are the subject of this screen
+  // and were set under the caption text on it.
+  teamName: { color: '#fff', fontSize: 15, fontFamily: fonts.semibold, textAlign: 'center', lineHeight: 18 },
+  centerCol: { alignItems: 'center', gap: 8, minWidth: 120, flexShrink: 0 },
   statusPill: { paddingHorizontal: 11, paddingVertical: 4, borderRadius: 20 },
   statusTxt: { color: '#fff', fontSize: 11, fontFamily: fonts.bold, letterSpacing: 0.8 },
-  score: { color: '#fff', fontFamily: fonts.condBold, fontSize: 46, lineHeight: 46, letterSpacing: 1 },
-  scorersRow: { flexDirection: 'row', marginTop: 14, gap: 10 },
-  scorersLeft: { flex: 1, alignItems: 'flex-end', gap: 3 },
-  scorersRight: { flex: 1, alignItems: 'flex-start', gap: 3 },
-  scorerDotWrap: { width: 14, alignItems: 'center', paddingTop: 2 },
-  scorerDot: { width: 5, height: 5, borderRadius: 2.5, backgroundColor: 'rgba(255,255,255,0.4)' },
-  scorerTxt: { color: 'rgba(255,255,255,0.9)', fontSize: 11.5, fontFamily: fonts.regular },
+  offNote: { color: 'rgba(255,255,255,0.82)', fontSize: 12, fontFamily: fonts.semibold, letterSpacing: 0.2, marginTop: 3, textAlign: 'center' },
+  score: { color: '#fff', fontFamily: fonts.rowBold, fontSize: 40, lineHeight: 47, letterSpacing: -0.5, fontVariant: ['tabular-nums'], includeFontPadding: false },
   progressTrack: { marginTop: 16, height: 3, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.16)', overflow: 'hidden' },
   progressFill: { height: '100%', backgroundColor: '#7FB2FF' },
   body: { padding: 14, paddingBottom: 28 },
-  note: { color: t.mute, fontSize: 12.5, fontFamily: fonts.regular, textAlign: 'center', paddingVertical: 16, paddingHorizontal: 20 },
+  note: { color: t.mute, fontSize: 13, fontFamily: fonts.regular, textAlign: 'center', paddingVertical: 16, paddingHorizontal: 20 },
   possCard: { padding: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  possBig: { fontFamily: fonts.condBold, fontSize: 30, lineHeight: 31 },
-  possShort: { fontSize: 11.5, color: t.mute, letterSpacing: 0.5, textTransform: 'uppercase', fontFamily: fonts.medium },
-  possLabel: { fontSize: 11, fontFamily: fonts.semibold, letterSpacing: 1.1, textTransform: 'uppercase', color: t.mute, marginBottom: 8 },
-  possBar: { width: 110, height: 8, borderRadius: 4, backgroundColor: '#EEF1F6', overflow: 'hidden', flexDirection: 'row' },
+  possBig: { fontFamily: fonts.rowBold, fontSize: 30, lineHeight: 31 },
+  possShort: { fontSize: 12, color: t.mute, letterSpacing: 0.5, textTransform: 'uppercase', fontFamily: fonts.medium },
+  possLabel: { fontSize: 14, fontFamily: fonts.bold, letterSpacing: -0.1, color: t.text, marginBottom: 8 },
+  possBar: { width: 110, height: 8, borderRadius: 4, backgroundColor: t.surface, overflow: 'hidden', flexDirection: 'row' },
   statTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 5 },
-  statVal: { fontFamily: fonts.condBold, fontSize: 18.5, color: t.text },
-  statLabel: { fontSize: 13.5, color: t.sub, fontFamily: fonts.medium, flex: 1, textAlign: 'center' },
+  statVal: { fontFamily: fonts.rowBold, fontSize: 18, color: t.text },
+  statLabel: { fontSize: 14, color: t.sub, fontFamily: fonts.medium, flex: 1, textAlign: 'center' },
   lineHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
   lineTeam: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   lineDot: { width: 26, height: 26, borderRadius: 13 },
-  lineShort: { fontSize: 14.5, fontFamily: fonts.semibold, color: t.text },
+  lineShort: { fontSize: 15, fontFamily: fonts.semibold, color: t.text },
   lineForm: { fontSize: 12, color: t.mute, letterSpacing: 0.5, fontFamily: fonts.regular },
-  lineXI: { fontSize: 12, fontFamily: fonts.semibold, letterSpacing: 1.1, textTransform: 'uppercase', color: t.mute },
-  lineHint: { fontSize: 10.5, color: '#A7B2C2', marginTop: 2, fontFamily: fonts.regular },
+  lineXI: { fontSize: 14, fontFamily: fonts.bold, letterSpacing: -0.1, color: t.text },
+  lineHint: { fontSize: 11, color: '#A7B2C2', marginTop: 2, fontFamily: fonts.regular },
   subGrid: { flexDirection: 'row', gap: 10 },
   subCol: { flex: 1 },
   subTeamHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 },
   subTeamDot: { width: 12, height: 12, borderRadius: 6 },
-  subTeamTxt: { fontSize: 12.5, fontFamily: fonts.semibold, color: t.sub, letterSpacing: 0.4, textTransform: 'uppercase' },
-  coachRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, borderTopWidth: 1, borderTopColor: t.surface, marginTop: 12, paddingTop: 10 },
-  coachTxt: { fontSize: 12.5, color: t.mute, fontFamily: fonts.regular, flexShrink: 1 },
-  subNone: { fontSize: 12.5, color: t.mute, fontFamily: fonts.regular, paddingVertical: 8 },
+  subTeamTxt: { fontSize: 13, fontFamily: fonts.semibold, color: t.sub, letterSpacing: 0.4, textTransform: 'uppercase' },
+  coachRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: t.surface, marginTop: 12, paddingTop: 10 },
+  coachTxt: { fontSize: 13, color: t.mute, fontFamily: fonts.regular, flexShrink: 1 },
+  subNone: { fontSize: 13, color: t.mute, fontFamily: fonts.regular, paddingVertical: 8 },
   benchGrid: { flexDirection: 'row', gap: 14 },
   benchCol: { flex: 1, gap: 11 },
   benchRow: { flexDirection: 'row', alignItems: 'center', gap: 9 },
-  benchNum: { width: 22, fontFamily: fonts.condBold, fontSize: 15, color: t.mute },
+  benchNum: { width: 22, fontFamily: fonts.rowBold, fontSize: 13, lineHeight: 16, color: t.mute, fontVariant: ['tabular-nums'], includeFontPadding: false },
   benchName: { flex: 1, fontSize: 14, color: t.text, fontFamily: fonts.medium },
-  benchSubOn: { fontSize: 11.5, fontFamily: fonts.bold, color: t.green, fontVariant: ['tabular-nums'] },
-  subRow: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: t.surface },
+  benchSubOn: { fontSize: 12, fontFamily: fonts.bold, color: t.green, fontVariant: ['tabular-nums'] },
+  subRow: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingVertical: 11, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.surface },
   subBar: { width: 3, alignSelf: 'stretch', borderRadius: 1.5, marginVertical: 2 },
   subMinBox: { width: 30 },
-  subMinTxt: { fontFamily: fonts.condBold, fontSize: 16, color: t.sub, fontVariant: ['tabular-nums'] },
+  subMinTxt: { fontFamily: fonts.rowBold, fontSize: 14, lineHeight: 17, color: t.sub, fontVariant: ['tabular-nums'], includeFontPadding: false },
   subLine: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 1.5 },
   subArrowIn: { color: t.green, fontSize: 14, fontFamily: fonts.bold, width: 12 },
   subArrowOut: { color: t.red, fontSize: 14, fontFamily: fonts.bold, width: 12 },
-  subOn: { fontSize: 13.5, fontFamily: fonts.semibold, color: t.text, flexShrink: 1 },
+  subOn: { fontSize: 14, fontFamily: fonts.semibold, color: t.text, flexShrink: 1 },
   subOff: { fontSize: 13, fontFamily: fonts.regular, color: t.mute, flexShrink: 1 },
 });

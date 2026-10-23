@@ -32,6 +32,11 @@ export function statusOf(e: ApiEvent): { status: 'LIVE' | 'FT' | 'SCHED'; live: 
   }
   if (ty === 'finished') return { status: 'FT', live: false, label: 'FT' };
   const d = new Date(e.startTimestamp * 1000);
+  // An unparseable date is not 00:00 and it is certainly not "NaN:NaN", which is
+  // what getHours() on an Invalid Date renders into the time column. A feed that
+  // filed no kick-off gets an empty label, which every status helper downstream
+  // (started/finished/notStarted in data/day.ts) already reads as "unknown".
+  if (!isFinite(d.getTime())) return { status: 'SCHED', live: false, label: '' };
   const hh = String(d.getHours()).padStart(2, '0'), mm = String(d.getMinutes()).padStart(2, '0');
   return { status: 'SCHED', live: false, label: `${hh}:${mm}` };
 }
@@ -73,7 +78,7 @@ export function groupSections(events: ApiEvent[]) {
   });
 }
 
-// ---- free-api-live-football-data --------------------------------------------
+// free-api-live-football-data
 
 import { fbTeamLogo } from './api';
 
@@ -124,7 +129,7 @@ export function fbSections(matches: FbMatch[], liveOnly: boolean) {
   return secs;
 }
 
-// ---- sportdb.dev /live (real scores + logos + league names) ------------------
+// sportdb.dev /live (real scores + logos + league names)
 
 type SdbLive = {
   eventId: string; tournamentName: string; eventStage: string; gameTime?: string;
@@ -193,7 +198,7 @@ export function sdbLiveSections(matches: SdbLive[]) {
   return sortSections(secs);
 }
 
-// ---- Apify scraped fixtures (real league names + odds, no live score) --------
+// Apify scraped fixtures (real league names + odds, no live score)
 
 type ApifyItem = {
   home_team: string; away_team: string; start_time: string; league: string;
@@ -239,7 +244,7 @@ export function apifySections(items: ApifyItem[]) {
   });
 }
 
-// ---- Match detail (real) -----------------------------------------------------
+// Match detail (real)
 
 import type { TimelineRow } from './logic';
 

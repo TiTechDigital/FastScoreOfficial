@@ -1,25 +1,18 @@
-import { ReactNode } from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { ReactNode, useEffect, useRef, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView } from 'react-native';
+import Pressable from './Pressable';
+import type { ScrollViewInstance } from 'react-native';
 import { router } from 'expo-router';
 import { colors, fonts } from '../theme';
 import { useTheme } from '../store';
 import { ChevronLeft, ChevronRight, Star } from './icons';
+import { select } from '../data/haptics';
 
 export function BackButton({ onPress }: { onPress?: () => void }) {
   return (
-    <Pressable onPress={onPress ?? (() => router.back())} style={styles.backBtn} hitSlop={8}>
+    <Pressable onPress={onPress ?? (() => router.back())} style={styles.backBtn} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back">
       <ChevronLeft size={14} color="#fff" />
     </Pressable>
-  );
-}
-
-// Faint decorative circles used across the gradient detail headers.
-export function DecorCircles() {
-  return (
-    <>
-      <View style={styles.decorA} pointerEvents="none" />
-      <View style={styles.decorB} pointerEvents="none" />
-    </>
   );
 }
 
@@ -31,18 +24,44 @@ export function FavStar({ faved, onPress, size = 22 }: { faved: boolean; onPress
   );
 }
 
+// A strip that scrolls sideways, every label written out in full. Squeezed into
+// equal shares of the screen width, six or seven tabs cut "Summary" and
+// "Commentary" down to "Summ…"; here each tab takes the width its label needs,
+// and the selected one is brought into view whenever it changes — including
+// when the pages below are swiped.
 export function UnderlineTabs({ tabs, active, onSelect }: { tabs: { id: string; label: string }[]; active: string; onSelect: (id: string) => void }) {
   const th = useTheme();
+  const scroll = useRef<ScrollViewInstance>(null);
+  const spots = useRef(new Map<string, { x: number; w: number }>());
+  const [stripW, setStripW] = useState(0);
+
+  useEffect(() => {
+    const s = spots.current.get(active);
+    if (!s || !stripW) return;
+    scroll.current?.scrollTo({ x: Math.max(0, s.x - (stripW - s.w) / 2), animated: true });
+  }, [active, stripW]);
+
   return (
-    <View style={[styles.tabsWrap, { backgroundColor: th.card, borderBottomColor: th.cardBorder }]}>
-      {tabs.map((t) => {
-        const on = active === t.id;
-        return (
-          <Pressable key={t.id} onPress={() => onSelect(t.id)} style={[styles.tab, { borderBottomColor: on ? th.accent : 'transparent' }]}>
-            <Text style={[styles.tabTxt, { color: on ? th.text : th.mute }]} numberOfLines={1}>{t.label}</Text>
-          </Pressable>
-        );
-      })}
+    <View style={[styles.tabsWrap, { backgroundColor: th.card, borderBottomColor: th.cardBorder }]} onLayout={(e) => setStripW(e.nativeEvent.layout.width)}>
+      <ScrollView ref={scroll} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabsRow}>
+        {tabs.map((t) => {
+          const on = active === t.id;
+          return (
+            <Pressable
+              key={t.id}
+              onPress={() => { if (!on) select(); onSelect(t.id); }}
+              onLayout={(e) => {
+                const { x, width } = e.nativeEvent.layout;
+                spots.current.set(t.id, { x, w: width });
+                if (on && stripW) scroll.current?.scrollTo({ x: Math.max(0, x - (stripW - width) / 2), animated: false });
+              }}
+              style={[styles.tab, { borderBottomColor: on ? th.accent : 'transparent' }]}
+            >
+              <Text style={[styles.tabTxt, { color: on ? th.text : th.mute }]}>{t.label}</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
     </View>
   );
 }
@@ -63,12 +82,14 @@ export function InfoRow({ label, value, valueColor, chevron, last, onPress }: { 
 
 const styles = StyleSheet.create({
   backBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center' },
-  decorA: { position: 'absolute', top: -65, right: -50, width: 210, height: 210, borderRadius: 105, backgroundColor: 'rgba(255,255,255,0.05)' },
-  decorB: { position: 'absolute', bottom: -80, left: -60, width: 180, height: 180, borderRadius: 90, backgroundColor: 'rgba(255,255,255,0.04)' },
-  tabsWrap: { flexDirection: 'row', backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: '#E9EEF5', paddingHorizontal: 4 },
-  tab: { flex: 1, alignItems: 'center', paddingHorizontal: 4, paddingTop: 13, paddingBottom: 11, borderBottomWidth: 2 },
+  tabsWrap: { backgroundColor: colors.white, borderBottomWidth: StyleSheet.hairlineWidth },
+  tabsRow: { paddingHorizontal: 8, gap: 4 },
+  tab: { alignItems: 'center', paddingHorizontal: 12, paddingTop: 13, paddingBottom: 11, borderBottomWidth: 2 },
   tabTxt: { fontSize: 13, fontFamily: fonts.semibold },
-  infoRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: colors.surface },
-  infoLabel: { fontSize: 12.5, color: colors.grey, fontFamily: fonts.regular },
-  infoValue: { fontSize: 12.5, fontFamily: fonts.semibold },
+  infoRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10, paddingVertical: 9, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.surface },
+  infoLabel: { fontSize: 13, color: colors.grey, fontFamily: fonts.regular, flexShrink: 0 },
+  // Shrinks rather than pushing the row wide: a long value — a competition
+  // named "UEFA Champions League · Europe", a club named Paris Saint-Germain
+  // — otherwise takes its intrinsic width and runs past the card edge.
+  infoValue: { fontSize: 13, fontFamily: fonts.semibold, flexShrink: 1 },
 });

@@ -1,9 +1,11 @@
 import { useEffect, useRef } from 'react';
 import { Animated, View, StyleSheet } from 'react-native';
 import { colors } from '../theme';
+import { useReducedMotion } from '../data/a11y';
 
 // Three bouncing dots — matches @keyframes fsBounce in the design.
 function Dot({ delay, color }: { delay: number; color: string }) {
+  const reduced = useReducedMotion();
   const v = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     const loop = Animated.loop(
@@ -24,7 +26,9 @@ function Dot({ delay, color }: { delay: number; color: string }) {
         {
           backgroundColor: color,
           opacity: v.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }),
-          transform: [
+          // Reduce Motion: keep the soft fade (an opacity cue is fine) but drop
+          // the vertical bounce.
+          transform: reduced ? [] : [
             { translateY: v.interpolate({ inputRange: [0, 1], outputRange: [0, -6] }) },
           ],
         },

@@ -1,4 +1,5 @@
-import { Pressable, Text, StyleSheet, ViewStyle } from 'react-native';
+import { Text, StyleSheet, ViewStyle } from 'react-native';
+import Pressable from './Pressable';
 import { colors, fonts, radius } from '../theme';
 import { useTheme } from '../store';
 
