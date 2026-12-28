@@ -1,6 +1,6 @@
 # FastScore Privacy Policy
 
-Last updated: October 23, 2026
+Last updated: December 28, 2026
 
 FastScore ("we," "our," or "us") respects your privacy. This Privacy Policy explains what information we collect from the FastScore mobile app, how we use it, and the limited situations in which we may share it.
 
@@ -22,11 +22,10 @@ When you use the app, we may automatically collect limited technical information
 - app usage data needed to improve stability and performance;
 - crash reports, error logs, and diagnostics;
 - push notification tokens and related notification settings;
-- advertising identifiers and device identifiers used by the platform or ad providers to serve ads and measure performance;
 - IP address and server logs when interacting with our hosted services.
 
 ### Data collected by third parties
-The app uses public football data sources, Cloudflare-hosted proxy services, and advertising/platform services. These providers may collect data as part of their own operations, including usage, caching, and ad measurement data. We do not control all of their privacy practices, so we encourage you to review their privacy policies.
+The app uses public football data sources, Cloudflare-hosted proxy services, and platform services. These providers may collect data as part of their own operations, including usage and caching data. We do not control all of their privacy practices, so we encourage you to review their privacy policies.
 
 ## 2. How we use your information
 
@@ -36,8 +35,7 @@ We use the information we collect to:
 - keep your favorites and alert preferences working across sessions;
 - send push notifications when you enable them for team or match alerts;
 - improve app performance, reliability, and user experience;
-- prevent abuse, troubleshoot issues, and maintain platform security;
-- deliver advertising where applicable and measure campaign effectiveness.
+- prevent abuse, troubleshoot issues, and maintain platform security.
 
 We do not use personal information for unrelated profiling or automated decision-making beyond the operational needs of the app.
 
@@ -57,7 +55,6 @@ We may share data with trusted service providers that help operate FastScore, in
 
 - Cloudflare Workers used for proxying and caching sports data;
 - notification services used by the device OS and app platform;
-- ad networks such as Google AdMob, where ad delivery and measurement are enabled;
 - public sports data providers whose feeds and content are displayed in the app.
 
 We do not sell your personal information. We may share information only when necessary to:
@@ -68,9 +65,7 @@ We do not sell your personal information. We may share information only when nec
 
 ## 5. Advertising and tracking
 
-FastScore may display advertisements in the app. In such cases, advertising identifiers and limited device information may be used by ad networks to serve relevant ads and measure performance.
-
-You may limit ad tracking or personalized ads in your device settings. The exact controls depend on your operating system and device model.
+FastScore does not display third-party advertisements, includes no advertising SDK, and does not use advertising identifiers to track you. The app may show cards that point to its own features.
 
 ## 6. Push notifications
 
@@ -87,15 +82,14 @@ Depending on your jurisdiction, you may have rights to:
 - access the personal data we hold about you;
 - request corrections or deletion of personal data;
 - object to or limit certain processing;
-- withdraw consent for optional processing such as notifications or ad personalization.
+- withdraw consent for optional processing such as notifications.
 
-For privacy questions or requests, please contact us through the GitHub repository issue tracker or the project contact method listed in the repository.
+For privacy questions or requests, please contact us at info@titechdigital.it.
 
 You can also:
 
 - disable push notifications in your device settings;
 - clear app data or uninstall the app;
-- reset or limit ad tracking on your device;
 - revoke access to any data provided through app settings where available.
 
 ## 9. Security
@@ -116,6 +110,6 @@ We may update this Privacy Policy from time to time to reflect changes in the ap
 
 ## 13. Contact
 
-If you have questions or concerns about this Privacy Policy, please contact the project maintainers through the GitHub repository or the app’s support channel listed in the project documentation.
+If you have questions or concerns about this Privacy Policy, contact TiTech Digital at info@titechdigital.it.
 
 This policy is provided for informational purposes and is designed to be clear and practical for a sports news and scores app. It does not replace legal advice specific to your jurisdiction or business structure.
