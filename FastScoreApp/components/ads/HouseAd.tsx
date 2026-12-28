@@ -17,7 +17,6 @@ import { router } from 'expo-router';
 import { useTheme } from '../../store';
 import { fonts } from '../../theme';
 import type { Theme } from '../../theme/theme';
-import { admobModule } from './provider';
 
 type House = {
   icon: keyof typeof MaterialCommunityIcons.glyphMap;
@@ -50,10 +49,6 @@ function nextHouse(): House {
  * where a NativeAd renders instead (same outer card, network asset inside).
  */
 export function AdFeedCard() {
-  // Real native ad when the build carries AdMob; the house card is its fallback
-  // while the ad loads or on a no-fill, so the slot is never an empty gap.
-  const m = admobModule();
-  if (m) return <m.AdMobNative fallback={<HouseFeedCard />} />;
   return <HouseFeedCard />;
 }
 
@@ -98,16 +93,6 @@ export function AdBanner({ style }: { style?: any }) {
   // Real banners can fail to fill; keep the layout from reserving a dead strip.
   useEffect(() => { setHidden(false); }, []);
   if (hidden) return null;
-
-  // Real AdMob banner on a build; collapses to nothing if it fails to fill.
-  const m = admobModule();
-  if (m) {
-    return (
-      <View style={[styles.banner, { backgroundColor: t.card, borderTopColor: t.cardBorder, justifyContent: 'center' }, style]}>
-        <m.AdMobBanner onFail={() => setHidden(true)} />
-      </View>
-    );
-  }
 
   return (
     <Pressable

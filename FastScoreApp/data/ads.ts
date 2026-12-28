@@ -19,7 +19,7 @@ export type AdProviderKind = 'house' | 'admob';
 export const AD_PROVIDER: AdProviderKind = 'admob';
 
 // Master off-switch, for a clean build with no ads at all.
-export const ADS_ENABLED = true;
+export const ADS_ENABLED = false;
 
 // Is the AdMob native module actually present? Importing the JS package is safe,
 // but calling it in Expo Go throws — so even with AD_PROVIDER='admob' set by
