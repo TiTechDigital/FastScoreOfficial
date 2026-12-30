@@ -950,6 +950,16 @@ export default function EspnMatch({ id }: { id: string }) {
     return xi.length > 0 && ![...xi, ...(faces?.[side]?.xi || [])].some((p: any) => parseFloat(p.rating) > 0);
   };
   const wantScores = !!v && v.state !== 'pre' && (unrated('home') || unrated('away'));
+  // Ratings are published after the whistle, not during play. The page left open
+  // at full time asks again every few minutes until they are there.
+  const [scoreTick, setScoreTick] = useState(0);
+  const awaitScores = wantScores && v?.state === 'post' && !scores.home.length && !scores.away.length
+    && Date.now() - Date.parse(v?.kickoff || '') < 6 * 3_600_000;
+  useEffect(() => {
+    if (!awaitScores) return;
+    const h = setInterval(() => setScoreTick((n) => n + 1), 3 * 60_000);
+    return () => clearInterval(h);
+  }, [awaitScores]);
   useEffect(() => {
     if (!v?.kickoff || !v.league || !wantScores) return;
     let on = true;
@@ -959,7 +969,7 @@ export default function EspnMatch({ id }: { id: string }) {
     }, 1200);
     return () => { on = false; clearTimeout(h); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, wantScores, v?.league, v?.kickoff, liveTick]);
+  }, [id, wantScores, v?.league, v?.kickoff, liveTick, scoreTick]);
 
   // Faces when neither Flashscore's sheet nor FotMob's supplied the squad. ESPN
   // photographs about two players in twenty, so a match drawn from it alone was
