@@ -20,8 +20,10 @@ type P = { x: number; y: number; num: number; name: string; rating: string; rati
 function surname(name: string): string {
   const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
   if (parts.length < 2) return parts[0] || '';
-  // Drop leading initials ("A.", "J-P.") but keep real particles ("van Dijk").
-  const rest = parts.filter((w, i) => !(i < parts.length - 1 && /^[A-Za-zÀ-ÿ]{1,2}[.\-]?$/.test(w)));
+  // Drop leading initials ("A.", "J-P.", "Th.") but keep the small words that
+  // are part of the surname: any two letters used to count as an initial, and
+  // "van de Ven" lost his "de".
+  const rest = parts.filter((w, i) => !(i < parts.length - 1 && (/^[A-ZÀ-Þ](-?[A-ZÀ-Þ])?$/.test(w) || /^[A-Za-zÀ-ÿ-]{1,3}\.$/.test(w))));
   return (rest.length ? rest : parts.slice(-1)).join(' ');
 }
 
@@ -71,11 +73,11 @@ const clamp = (v: number, lo: number, hi: number) => (hi < lo ? (lo + hi) / 2 : 
 
 // Memoised: the detail screen re-renders on every poll, and without this all 22
 // players (each with an Image and a photo-fallback hook) rebuilt every time.
-const Player = memo(function Player({ p, color, box, league, onTap }: { p: P; color: string; box: { w: number; h: number }; league?: string; onTap?: () => void }) {
+const Player = memo(function Player({ p, color, box, room, league, onTap }: { p: P; color: string; box: { w: number; h: number }; room: number; league?: string; onTap?: () => void }) {
   // Percentages until the pitch has been measured — the first frame is then
   // right for everything except the outermost cells, which the second frame fixes.
   const placed = box.w > 0 && box.h > 0
-    ? { left: clamp((p.x / 100) * box.w, CELL_HALF, box.w - CELL_HALF), top: clamp((p.y / 100) * box.h, CELL_TOP, box.h - CELL_BOTTOM) }
+    ? { left: clamp((p.x / 100) * box.w, Math.max(CELL_HALF, room / 2), box.w - Math.max(CELL_HALF, room / 2)), top: clamp((p.y / 100) * box.h, CELL_TOP, box.h - CELL_BOTTOM) }
     : { left: `${p.x}%` as const, top: `${p.y}%` as const };
   const goals = p.goals || 0;
   const assists = p.assists || 0;
@@ -85,7 +87,7 @@ const Player = memo(function Player({ p, color, box, league, onTap }: { p: P; co
   const face = usePhotoChain(p.photo, p.photoAlt);
   const photoOk = !!face.uri;
   return (
-    <Pressable onPress={() => (onTap ? onTap() : go(league && p.nav.type === 'player' ? { ...p.nav, league } : p.nav))} style={[styles.player, placed]}>
+    <Pressable onPress={() => (onTap ? onTap() : go(league && p.nav.type === 'player' ? { ...p.nav, league } : p.nav))} style={[styles.player, placed, { width: room, marginLeft: -room / 2 }]}>
       <View>
         {photoOk ? (
           // The face: a clean circle on a neutral backing, ringed in the team
@@ -109,9 +111,12 @@ const Player = memo(function Player({ p, color, box, league, onTap }: { p: P; co
             <Text style={[styles.jerseyNum, { color: inkOn(color) }]}>{p.num}</Text>
           </View>
         )}
-        <View style={styles.ratingAbs}>
-          <RatingChip value={p.rating} bg={p.ratingBg} fontSize={10.5} potm={p.potm} />
-        </View>
+        {/* Only a rating somebody published. */}
+        {parseFloat(p.rating) > 0 ? (
+          <View style={styles.ratingAbs}>
+            <RatingChip value={p.rating} bg={p.ratingBg} fontSize={10.5} potm={p.potm} />
+          </View>
+        ) : null}
         {/* Each badge gets a corner of its own. Goal and assist used to share one
             anchor with the assist tucked *behind* the goal, so a player who did
             both showed a ball and a sliver of something underneath it — the boot
@@ -145,8 +150,10 @@ const Player = memo(function Player({ p, color, box, league, onTap }: { p: P; co
 });
 
 // The pitch in metres: the real width, a length stretched to the card's shape
-// (aspectRatio 0.52 below), and a margin inside the edge for the touchlines.
-const PW = 68, PH = 68 / 0.52, IN = 2;
+// (aspectRatio below), and a margin inside the edge for the touchlines.
+// Long enough that a name, and the star of the man under it, do not touch.
+const SHAPE = 0.455;
+const PW = 68, PH = 68 / SHAPE, IN = 2;
 // The backing behind a player's cut-out headshot.
 const FACE_BG = '#E8ECF2';
 // Readable number on a shirt of any colour.
@@ -158,6 +165,13 @@ const inkOn = (hex: string) => {
   return lum > 0.62 ? '#0B1626' : '#fff';
 };
 const GRASS_A = '#1E5A2C', GRASS_B = '#1B5228', CHALK = 'rgba(255,255,255,0.42)';
+
+// How wide a name may run: up to the men either side of him in his own line, so
+// a lone striker's stays on one line and a back five's do not collide.
+const roomFor = (xi: P[], p: P, w: number): number => {
+  const near = xi.filter((q) => q !== p && Math.abs(q.y - p.y) < 3).map((q) => Math.abs(q.x - p.x));
+  return near.length && w ? clamp((Math.min(...near) / 100) * w - 2, 62, 108) : 108;
+};
 
 // Faces for a side or shirts for a side, not one face among ten shirts: with
 // pictures for fewer than half of an eleven, all of it wears shirts.
@@ -205,19 +219,16 @@ export default function Pitch({ home, away, homeColor, awayColor, league, onPlay
           );
         })}
       </Svg>
-      {homeXI.map((p, i) => <Player key={'h' + i} p={p} color={homeColor} box={box} league={league} onTap={onPlayer ? () => onPlayer(p, true) : undefined} />)}
-      {awayXI.map((p, i) => <Player key={'a' + i} p={p} color={awayColor} box={box} league={league} onTap={onPlayer ? () => onPlayer(p, false) : undefined} />)}
+      {homeXI.map((p, i) => <Player key={'h' + i} p={p} color={homeColor} box={box} room={roomFor(homeXI, p, box.w)} league={league} onTap={onPlayer ? () => onPlayer(p, true) : undefined} />)}
+      {awayXI.map((p, i) => <Player key={'a' + i} p={p} color={awayColor} box={box} room={roomFor(awayXI, p, box.w)} league={league} onTap={onPlayer ? () => onPlayer(p, false) : undefined} />)}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  pitch: { width: '100%', aspectRatio: 0.52, borderRadius: 10, overflow: 'hidden', position: 'relative' },
-  // A touch wider than the widest row's spacing allows for overlap, which is
-  // deliberate: the label is the only part that reaches the edges and it is
-  // centred, so two long names lean into each other's whitespace rather than
-  // either being cut.
-  player: { position: 'absolute', width: 72, marginLeft: -36, marginTop: -26, alignItems: 'center', gap: 3 },
+  pitch: { width: '100%', aspectRatio: SHAPE, borderRadius: 10, overflow: 'hidden', position: 'relative' },
+  // Its width is set per player (roomFor).
+  player: { position: 'absolute', marginTop: -26, alignItems: 'center', gap: 3 },
   numBadge: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.9)', overflow: 'hidden' },
   numTxt: { color: '#fff', fontFamily: fonts.rowBold, fontSize: 15, lineHeight: 18, fontVariant: ['tabular-nums'], includeFontPadding: false },
   photo: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },

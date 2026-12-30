@@ -39,7 +39,7 @@ import { Star, AssistBoot } from './icons';
 import { useStar, toggleStar } from '../data/starred';
 import { publish as publishScore, seed as seedScoreBoard, scoreOf, subscribe as subscribeScores } from '../data/goals';
 import { watchScores, type LiveScore } from '../data/livescores';
-import { bzzSupplement, bzzTable, bzzAddedTime, formBadges, formFor, matchScore, type BzzSupplement, type AddedTime } from '../data/bzz';
+import { bzzSupplement, bzzRatings, type SideRatings, bzzTable, bzzAddedTime, formBadges, formFor, matchScore, type BzzSupplement, type AddedTime } from '../data/bzz';
 import { fmbSupplement, fmbMomentum, fmbFind, fmbTable, fmbH2H, fmbTeamLogo, type H2HView, fmbTableForFixture, fmbTableByName, lastKey as surnameKey, asPitch, asBench, ratingColor, type FmbSupplement, type FmbGoalShot } from '../data/fmb';
 import { fsLineups, fsH2H, fsPlayersByName, isSmallFace, type FsLineups, type FsH2H, type FsH2HMatch } from '../data/fs';
 import H2H from './H2H';
@@ -98,12 +98,13 @@ const nameKeys = (n: string): string[] =>
   String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
     .replace(/[^a-z\s-]/g, ' ').split(/[\s-]+/).filter((w) => w.length >= 3);
 
+// Quiet on the Lineup and Bench rows: the change itself is told in Substitutions.
 function SubTag({ on, min }: { on: boolean; min?: number | string | null }) {
   const t = useTheme();
   return (
     <View style={markStyles.mark}>
-      <MaterialCommunityIcons name={on ? 'arrow-up-bold' : 'arrow-down-bold'} size={13} color={on ? t.green : t.red} />
-      {min != null && min !== '' ? <Text style={[markStyles.subMin, { color: t.sub }]}>{`${min}′`}</Text> : null}
+      <MaterialCommunityIcons name={on ? 'arrow-up' : 'arrow-down'} size={12} color={on ? t.green : t.red} />
+      {min != null && min !== '' ? <Text style={[markStyles.subMin, { color: t.mute }]}>{`${min}′`}</Text> : null}
     </View>
   );
 }
@@ -118,48 +119,41 @@ function ComMark({ text, goal, t }: { text: string; goal: boolean; t: Theme }) {
   return null;
 }
 
-// The substitution face. Exactly the height of the line it sits on, so adding it
-// changed no row height on the card.
-const FACE = 24;
-
-// A face on a substitution line, with the direction of the change badged onto it.
-//
-// Both men in a substitution get a face here, which leaves no room in a 150pt
-// column for an arrow beside each one — so the arrow is *on* the face, in the
-// corner the flag badge does not use. It costs no width at all, and it says
-// green-up / red-down in the one place the eye is already looking.
-// No country flag here on purpose: the substitutions card already carries the
-// green-up / red-down arrow on the face, and a nationality flag belongs on the
-// bench and the written line-up, not on the list of subs that have been made.
 // A lineup row's unabbreviated name, wherever its source keeps it.
 const fullOf = (p: any): string => String(p?.nav?.full || p?.full || p?.name || '');
 
-function SubFace({ on, photo, photoAlt, crest, color, num }: {
-  on: boolean; photo?: string; photoAlt?: string; crest?: string; color: string; num?: string | number;
-}) {
+// A name on a half-width row. It is shown whole: the longest ones are set a
+// little smaller rather than cut.
+const fitName = (n: string) => (n.length <= 13 ? null : { fontSize: n.length <= 16 ? 13 : n.length <= 18 ? 12 : 11 });
+const initialsOf = (n: string) => {
+  const w = String(n || '').split(/\s+/).filter(Boolean);
+  return w.length > 1 ? `${w[0][0]}${w[w.length - 1][0]}`.toUpperCase() : (w[0]?.[0] || '').toUpperCase();
+};
+
+// One half of a change: who came on, or who went off for him.
+function SubPlayer({ on, name, face, color, ownGoals, onPress }: { on: boolean; name: string; face: any; color: string; ownGoals: number; onPress: () => void }) {
   const t = useTheme();
+  const styles = useMemo(() => makeStyles(t), [t]);
   return (
-    <View style={{ width: FACE, height: FACE }}>
-      <BenchFace photo={photo} photoAlt={photoAlt} crest={crest} color={color} size={FACE} num={num} />
-      <View style={[subFaceStyles.dir, { backgroundColor: on ? t.green : t.red, borderColor: t.card }]}>
-        <MaterialCommunityIcons name={on ? 'arrow-up-bold' : 'arrow-down-bold'} style={subFaceStyles.arrow} />
+    <Pressable style={styles.subHalf} onPress={onPress} accessibilityRole="button" accessibilityLabel={`${name}, ${on ? 'on' : 'off'}`}>
+      <BenchFace photo={face.photo} photoAlt={face.photoAlt} crest={face.clubCrest} color={color} size={28} num={face.num} />
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <Text style={[styles.subName, !on && { color: t.sub, fontFamily: fonts.regular }, fitName(name)]} numberOfLines={1}>{name}</Text>
+        <View style={styles.subMeta}>
+          <MaterialCommunityIcons name={on ? 'arrow-up' : 'arrow-down'} size={13} color={on ? t.green : t.red} />
+          <Text style={styles.subWord}>{on ? 'In' : 'Out'}</Text>
+          {parseFloat(face.rating) > 0 ? <RatingChip value={face.rating} bg={face.ratingBg} fontSize={9.5} potm={face.potm} /> : null}
+          <Marks goals={face.goals} assists={face.assists} ownGoals={ownGoals} />
+        </View>
       </View>
-    </View>
+    </Pressable>
   );
 }
-
-const subFaceStyles = StyleSheet.create({
-  dir: {
-    position: 'absolute', bottom: -3, right: -4, width: 13, height: 13, borderRadius: 6.5,
-    alignItems: 'center', justifyContent: 'center', borderWidth: 1.5,
-  },
-  arrow: { color: '#fff', fontSize: 10, lineHeight: 10 },
-});
 
 const markStyles = StyleSheet.create({
   mark: { flexDirection: 'row', alignItems: 'center', gap: 1, flexShrink: 0 },
   count: { fontSize: 11, fontFamily: fonts.rowBold, fontVariant: ['tabular-nums'], marginTop: 3 },
-  subMin: { fontSize: 12, fontFamily: fonts.rowMedium, fontVariant: ['tabular-nums'] },
+  subMin: { fontSize: 11.5, fontFamily: fonts.rowRegular, fontVariant: ['tabular-nums'] },
 });
 
 // Follow / Following pill under each club in the header. Its own Pressable, so
@@ -947,6 +941,26 @@ export default function EspnMatch({ id }: { id: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refs?.fs?.id, refs?.fs?.day, v?.live, preTick, liveTick]);
 
+  // Ratings when the sheet on screen came without any. Only published ones: a
+  // match no source rated shows no ratings and no player of the match.
+  const [scores, setScores] = useState<{ home: SideRatings; away: SideRatings }>({ home: [], away: [] });
+  useEffect(() => { setScores({ home: [], away: [] }); }, [id]);
+  const unrated = (side: 'home' | 'away') => {
+    const xi: any[] = (side === 'home' ? sheet?.homeLineup : sheet?.awayLineup) || (side === 'home' ? v?.homeLineup : v?.awayLineup) || [];
+    return xi.length > 0 && ![...xi, ...(faces?.[side]?.xi || [])].some((p: any) => parseFloat(p.rating) > 0);
+  };
+  const wantScores = !!v && v.state !== 'pre' && (unrated('home') || unrated('away'));
+  useEffect(() => {
+    if (!v?.kickoff || !v.league || !wantScores) return;
+    let on = true;
+    const h = setTimeout(() => {
+      void bzzRatings(v.league, new Date(v.kickoff), v.home.name, v.away.name)
+        .then((r) => { if (on && (r.home.length || r.away.length)) setScores(r); });
+    }, 1200);
+    return () => { on = false; clearTimeout(h); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, wantScores, v?.league, v?.kickoff, liveTick]);
+
   // Faces when neither Flashscore's sheet nor FotMob's supplied the squad. ESPN
   // photographs about two players in twenty, so a match drawn from it alone was
   // forty numbers and no people. Flashscore's search has nearly all of them, by
@@ -1570,8 +1584,25 @@ export default function EspnMatch({ id }: { id: string }) {
       formation: (side === 'home' ? v?.formationHome : v?.formationAway) || '',
     };
   };
-  const home = sideOf('home');
-  const away = sideOf('away');
+  // One source's ratings for a side, never a mixture of two scales.
+  const scored = (side: 'home' | 'away') => {
+    const s = sideOf(side), list = scores[side];
+    if (!list.length || [...s.xi, ...s.bench].some((p: any) => parseFloat(p.rating) > 0)) return s;
+    const add = (p: any) => {
+      const key = surnameKey(p.name), first = String(p.name || '')[0];
+      const same = list.filter((r) => surnameKey(r.name) === key);
+      // Shirt and surname; the surname where only one man has it; or the shirt
+      // and the initial, for a name the two spell differently ("Kadıoğlu").
+      const r = same.find((x) => x.num === String(p.num)) || (same.length === 1 ? same[0] : undefined)
+        || list.find((x) => x.num === String(p.num) && x.name[0] === first);
+      if (!r) return p;
+      const rating = r.rating.toFixed(1);
+      return { ...p, rating, ratingBg: ratingColor(rating), ...(p.nav ? { nav: { ...p.nav, rating } } : null) };
+    };
+    return { ...s, xi: s.xi.map(add), bench: s.bench.map(add) };
+  };
+  const home = scored('home');
+  const away = scored('away');
   const benchHome = home.bench, benchAway = away.bench;
   const hasBench = benchHome.length > 0 || benchAway.length > 0;
 
@@ -1663,6 +1694,7 @@ export default function EspnMatch({ id }: { id: string }) {
       // opens their profile by id rather than searching for the name.
       pid: m?.id ? `fmb:${m.id}` : (local?.nav?.pid || ''),
       full: m?.full || local?.nav?.full || (local as any)?.full || '',
+      name: local?.name || '',
       num: local?.num ?? '',
       photo: photos[0] || undefined,
       photoAlt: photos[1] || undefined,
@@ -2162,114 +2194,38 @@ export default function EspnMatch({ id }: { id: string }) {
                 {substitutions.length ? (
                   <Card style={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 14 }}>
                     <SectionLabel style={{ marginBottom: 10 }}>Substitutions</SectionLabel>
-                    {/* Two columns, one per club, side by side as before — but a
-                        column is only about 150pt wide, and the old row spent all
-                        of it on a 22pt face, a 30pt minute box and an arrow before
-                        the name even started. So it is stacked rather than laid
-                        out in a line: the minute on a header line, then the two
-                        names, each with a whole column width to itself. Both men
-                        do get a face — at the height of the line it sits on, and
-                        in place of the arrow rather than beside it, with the ↑/↓
-                        badged onto the face itself so neither one costs the names
-                        any width. */}
-                    {(() => {
-                      const bySide = ([true, false] as const).map((isHome) =>
-                        substitutions
-                          .filter((s) => s.isHome === isHome)
-                          .sort((a, b) => (parseInt(String(a.min), 10) || 0) - (parseInt(String(b.min), 10) || 0))
-                      );
-                      const depth = Math.max(bySide[0].length, bySide[1].length);
+                    {/* One line a change, under its club: the minute, who came on,
+                        who went off. It was two mirrored columns of 150pt, where
+                        each change took three lines and a badge on every face. */}
+                    {([true, false] as const).map((isHome) => {
+                      const team = isHome ? v.home : v.away;
+                      const color = isHome ? tint.home : tint.away;
+                      const made = substitutions
+                        .filter((x) => x.isHome === isHome)
+                        .sort((a, b) => (parseInt(String(a.min), 10) || 0) - (parseInt(String(b.min), 10) || 0));
                       return (
-                        <View style={{ gap: 0 }}>
-                          <View style={styles.subGrid}>
-                            {([true, false] as const).map((isHome) => {
-                              const team = isHome ? v.home : v.away;
-                              const rev = !isHome && ({ flexDirection: 'row-reverse' } as const);
-                              return (
-                                <View key={String(isHome)} style={styles.subCol}>
-                                  <View style={[styles.subTeamHead, rev]}>
-                                    <TeamLogo source={crestOf(team) ? { uri: crestOf(team) } : undefined} name={team.name} color={team.color} label={team.short} size={20} fontSize={7.5} />
-                                    <Text style={styles.subTeamTxt}>{team.short}</Text>
-                                  </View>
-                                </View>
-                              );
-                            })}
+                        <View key={String(isHome)} style={!isHome && { marginTop: 14 }}>
+                          <View style={styles.subTeamHead}>
+                            <TeamLogo source={crestOf(team) ? { uri: crestOf(team) } : undefined} name={team.name} color={team.color} label={team.short} size={20} fontSize={7.5} />
+                            <Text style={styles.subTeamTxt}>{team.name}</Text>
                           </View>
-                          {/* Paired by index, one flex row per change, the way the
-                              Lineup card is: two independent columns drift apart
-                              as soon as one side has made more changes than the
-                              other, and then no two cells opposite each other
-                              line up. */}
-                          {Array.from({ length: depth }).map((_, i) => (
-                            <View key={i} style={styles.subGrid}>
-                              {([true, false] as const).map((isHome, col) => {
-                                const s: any = bySide[col][i];
-                                const team = isHome ? v.home : v.away;
-                                const rev = !isHome && ({ flexDirection: 'row-reverse' } as const);
-                                const end = !isHome && ({ textAlign: 'right' } as const);
-                                if (!s) {
-                                  // A side that made no changes at all says so,
-                                  // once, opposite the other side's first cell.
-                                  return (
-                                    <View key={String(isHome)} style={styles.subCol}>
-                                      {i === 0 && !bySide[col].length ? (
-                                        <Text style={[styles.subNone, end]}>No changes</Text>
-                                      ) : null}
-                                    </View>
-                                  );
-                                }
-                                const on = faceFor(s.on, isHome, s.onId);
-                                const off = faceFor(s.off, isHome, s.offId);
-                                return (
-                                  <View key={String(isHome)} style={styles.subCol}>
-                                    <View style={[styles.subCell, i === depth - 1 && { borderBottomWidth: 0 }]}>
-                                      <View style={[styles.subCellHead, rev]}>
-                                        <Text style={styles.subMinTxt}>{s.min}′</Text>
-                                      </View>
-                                      <Pressable
-                                        style={[styles.subLine, rev]}
-                                        onPress={() => openPlayer(playerNav(s.on, isHome, on), isHome, on)}
-                                      >
-                                        {/* The face stands in for the arrow rather
-                                            than sitting next to it: a column is
-                                            150pt wide and a name needs all of it
-                                            it can get. The direction is badged
-                                            onto the face instead. */}
-                                        <SubFace on photo={on.photo} photoAlt={on.photoAlt} crest={on.clubCrest} color={isHome ? tint.home : tint.away} num={on.num} />
-                                        <Text style={[styles.subOn, end]} numberOfLines={1}>{s.on}</Text>
-                                        {/* Both of these belong to the man who came
-                                            on, so they sit against his name rather
-                                            than on a header line of their own —
-                                            where a cell whose opposite number had
-                                            no rating just looked half-empty. */}
-                                        <Marks goals={on.goals} assists={on.assists} ownGoals={ownGoalsOf(s.on, isHome)} />
-                                        {on.rating && on.rating !== '–' ? <RatingChip value={on.rating} bg={on.ratingBg} fontSize={9.5} potm={on.potm} /> : null}
-                                      </Pressable>
-                                      <Pressable
-                                        style={[styles.subLine, rev]}
-                                        onPress={() => openPlayer(playerNav(s.off, isHome, off), isHome, off)}
-                                      >
-                                        <SubFace on={false} photo={off.photo} photoAlt={off.photoAlt} crest={off.clubCrest} color={isHome ? tint.home : tint.away} num={off.num} />
-                                        <Text style={[styles.subOff, end]} numberOfLines={1}>{s.off}</Text>
-                                        <Marks goals={off.goals} assists={off.assists} ownGoals={ownGoalsOf(s.off, isHome)} />
-                                        {/* The man going off has a rating too, and
-                                            usually the longer shift behind it. It
-                                            was only ever left off this line
-                                            because the rating used to sit on the
-                                            cell's header, where one side having
-                                            none looked broken; against his own
-                                            name it simply is not drawn. */}
-                                        {off.rating && off.rating !== '–' ? <RatingChip value={off.rating} bg={off.ratingBg} fontSize={9.5} potm={off.potm} /> : null}
-                                      </Pressable>
-                                    </View>
-                                  </View>
-                                );
-                              })}
-                            </View>
-                          ))}
+                          {made.length ? made.map((x: any, i) => {
+                            const on = faceFor(x.on, isHome, x.onId);
+                            const off = faceFor(x.off, isHome, x.offId);
+                            // The line-up's spelling where it has him, so one man
+                            // has one name on the page.
+                            const onName = on.name || x.on, offName = off.name || x.off;
+                            return (
+                              <View key={i} style={[styles.subRow, i === made.length - 1 && { borderBottomWidth: 0 }]}>
+                                <Text style={styles.subMinTxt}>{`${x.min}′`}</Text>
+                                <SubPlayer on name={onName} face={on} color={color} ownGoals={ownGoalsOf(x.on, isHome)} onPress={() => openPlayer(playerNav(x.on, isHome, on), isHome, on)} />
+                                <SubPlayer on={false} name={offName} face={off} color={color} ownGoals={ownGoalsOf(x.off, isHome)} onPress={() => openPlayer(playerNav(x.off, isHome, off), isHome, off)} />
+                              </View>
+                            );
+                          }) : <Text style={styles.subNone}>No changes</Text>}
                         </View>
                       );
-                    })()}
+                    })}
                   </Card>
                 ) : null}
 
@@ -2320,23 +2276,19 @@ export default function EspnMatch({ id }: { id: string }) {
                                     {/* One line at the card's own size: wrapping
                                         would make this row taller than the rest
                                         and step the two columns apart. */}
-                                    {/* Name first, then the marks right where the
-                                        text ends — the name only takes the width
-                                        it needs, so the marks travel with it
-                                        instead of sitting pinned at the far edge
-                                        of the row. Mirrored in the right column,
-                                        where the text ends on its left.
-                                        No rating chip here on purpose: it was
+                                    {/* No rating chip here on purpose: it was
                                         taking the width a long surname needs, and
                                         the ratings are on the pitch above. */}
                                     <View style={[styles.lineupNameCol, !isHome && { alignItems: 'flex-end' }]}>
                                     <View style={[styles.lineupNameWrap, rev]}>
-                                      <Text style={[styles.lineupName, end]} numberOfLines={1}>{p.name}</Text>
-                                      <Marks goals={p.goals} assists={p.assists} ownGoals={ownGoalsOf(p.name, isHome)} />
+                                      <Text style={[styles.lineupName, end, fitName(p.name)]} numberOfLines={1}>{p.name}</Text>
                                     </View>
                                     {/* Under the name, not after it: beside it
-                                        the minute cost half the surname. */}
-                                    {p.subOff ? <SubTag on={false} min={p.subMin} /> : null}
+                                        they cost half the surname. */}
+                                    <View style={[styles.lineupMeta, rev]}>
+                                      {p.subOff ? <SubTag on={false} min={p.subMin} /> : null}
+                                      <Marks goals={p.goals} assists={p.assists} ownGoals={ownGoalsOf(p.name, isHome)} />
+                                    </View>
                                     </View>
                                   </Pressable>
                                 ) : null}
@@ -2387,10 +2339,12 @@ export default function EspnMatch({ id }: { id: string }) {
                                     it: beside it, it cut the name short. */}
                                 <View style={[styles.lineupNameCol, !isHome && { alignItems: 'flex-end' }]}>
                                   <View style={[styles.lineupNameWrap, rev]}>
-                                    <Text style={[styles.lineupName, end]} numberOfLines={1}>{b.name}</Text>
+                                    <Text style={[styles.lineupName, end, fitName(b.name)]} numberOfLines={1}>{b.name}</Text>
+                                  </View>
+                                  <View style={[styles.lineupMeta, rev]}>
+                                    {b.subOn ? <SubTag on min={b.subMin} /> : null}
                                     <Marks goals={b.goals} assists={b.assists} ownGoals={ownGoalsOf(b.name, isHome)} />
                                   </View>
-                                  {b.subOn ? <SubTag on min={b.subMin} /> : null}
                                 </View>
                               </Pressable>
                             ))}
@@ -2404,7 +2358,7 @@ export default function EspnMatch({ id }: { id: string }) {
                         <View style={styles.coachCell}>
                           {coachHome ? (
                             <Pressable style={styles.coachTap} onPress={() => openCoach('home', coachHome)} accessibilityRole="button" accessibilityLabel={`Open ${coachHome}`}>
-                              <BenchFace photo={coachPhotoHome} photoAlt={coachAltHome} color={v.home.color} size={24} />
+                              <BenchFace photo={coachPhotoHome} photoAlt={coachAltHome} color={tint.home} size={28} initials={initialsOf(coachHome)} />
                               <View style={{ flexShrink: 1, minWidth: 0 }}>
                                 <Text style={styles.coachName} numberOfLines={1}>{coachHome}</Text>
                                 <Text style={styles.coachRole}>Coach</Text>
@@ -2419,7 +2373,7 @@ export default function EspnMatch({ id }: { id: string }) {
                                 <Text style={styles.coachName} numberOfLines={1}>{coachAway}</Text>
                                 <Text style={styles.coachRole}>Coach</Text>
                               </View>
-                              <BenchFace photo={coachPhotoAway} photoAlt={coachAltAway} color={v.away.color} size={24} />
+                              <BenchFace photo={coachPhotoAway} photoAlt={coachAltAway} color={tint.away} size={28} initials={initialsOf(coachAway)} />
                             </Pressable>
                           ) : null}
                         </View>
@@ -2634,25 +2588,20 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   // The name takes the row's leftover width, the text inside it only as much as
   // it needs — that is what keeps the marks against the end of the surname.
   lineupNameCol: { flex: 1, minWidth: 0, justifyContent: 'center' },
+  lineupMeta: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   lineupNameWrap: { maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 5 },
   // 13.5 rather than the 14 the bench rows use: these sit two to a row, and a
   // full point more truncates surnames that fit today.
   lineupName: { flexShrink: 1, minWidth: 0, fontSize: 14, lineHeight: 16, color: t.text, fontFamily: fonts.medium },
   goalPill: { flexDirection: 'row', alignItems: 'center', minWidth: 17, height: 17, borderRadius: 8.5, paddingHorizontal: 2, backgroundColor: '#fff', borderWidth: 1.2, borderColor: '#0B1626', justifyContent: 'center' },
   goalPillCount: { fontSize: 10, fontFamily: fonts.bold, color: '#0B1626', marginLeft: 1, fontVariant: ['tabular-nums'] },
-  subGrid: { flexDirection: 'row', gap: 10 },
-  subCol: { flex: 1, minWidth: 0 },
-  // One change: minute + what he did on the first line, the two names under it.
-  // Fixed line heights, not content heights: a cell with a rating chip or a goal
-  // pill on its header is taller than one without, and the names underneath then
-  // sit a couple of points below the names in the cell opposite.
-  subCell: { paddingVertical: 9, gap: 3, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.surface },
-  subCellHead: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 16 },
-  subMinTxt: { fontFamily: fonts.rowBold, fontSize: 13, lineHeight: 15, color: t.sub, fontVariant: ['tabular-nums'], includeFontPadding: false },
+  subRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.divider },
+  subHalf: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  subName: { fontSize: 14, lineHeight: 17, fontFamily: fonts.semibold, color: t.text },
+  subMeta: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 17 },
+  subWord: { fontSize: 12, fontFamily: fonts.regular, color: t.mute, marginLeft: -2, marginRight: 2 },
+  subMinTxt: { width: 28, fontFamily: fonts.rowBold, fontSize: 13, lineHeight: 15, color: t.sub, fontVariant: ['tabular-nums'], includeFontPadding: false },
   subNone: { fontSize: 13, color: t.mute, fontFamily: fonts.regular, paddingVertical: 8 },
-  subLine: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 28 },
-  subOn: { fontSize: 13, fontFamily: fonts.semibold, color: t.text, flexShrink: 1 },
-  subOff: { fontSize: 13, fontFamily: fonts.regular, color: t.mute, flexShrink: 1 },
   // commentary
   comRow: { flexDirection: 'row', gap: 10, paddingVertical: 9, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.surface },
   comItem: { paddingVertical: 9, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.surface },

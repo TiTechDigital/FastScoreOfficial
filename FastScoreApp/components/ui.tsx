@@ -74,7 +74,7 @@ export function usePhotoChain(photo?: string, photoAlt?: string) {
 // sheet and omits it on a club fixture (see FmbPerson.clubId in data/fmb.ts). On
 // a national-team sheet the flag is the same flag on all twenty-two shirts and
 // says nothing, while the club badge is the one thing a reader wants.
-export function BenchFace({ photo, photoAlt, flag, crest, color, size = 26, num }: { photo?: string; photoAlt?: string; flag?: string; crest?: string; color: string; size?: number; num?: string | number }) {
+export function BenchFace({ photo, photoAlt, flag, crest, color, size = 26, num, initials }: { photo?: string; photoAlt?: string; flag?: string; crest?: string; color: string; size?: number; num?: string | number; initials?: string }) {
   const face = usePhotoChain(photo, photoAlt);
   const show = !!face.uri;
   // With a photo, the flag is a small corner badge. Without one, the flag becomes
@@ -89,13 +89,13 @@ export function BenchFace({ photo, photoAlt, flag, crest, color, size = 26, num 
   const big = size >= 48;
   const soloFlag = !show && !!badge && !big;
   // No picture of any kind: his shirt number says more than a blank head.
-  const shirt = !show && !badge && num != null && num !== '' ? String(num) : '';
+  const shirt = !show && !badge && num != null && num !== '' ? String(num) : !show && !badge && initials ? initials : '';
   // A flag is a rectangle, a crest is square — giving the crest a flag's 7:10 box
   // squashes every badge on an international sheet.
   // The corner badge. A crest is square; a country flag is a proper rectangle so
   // the whole flag is visible and the country is actually recognisable — a round
   // puck cropped it to an unreadable disc. Bigger than before, too.
-  const fw = Math.round(size * (big ? 0.38 : 0.74)), fh = crest ? fw : Math.round(fw * 0.66);
+  const fw = Math.round(size * (big ? 0.38 : 0.54)), fh = crest ? fw : Math.round(fw * 0.66);
   return (
     <View style={{ width: size, height: size }}>
       <View style={{

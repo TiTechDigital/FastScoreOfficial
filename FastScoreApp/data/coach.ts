@@ -7,6 +7,7 @@
 // playing career and the next match are on the same response.
 
 import { fmbGet } from './fmb';
+import { fsPlayersByName } from './fs';
 import { fixText } from './espn';
 import { teamIdForName } from './team';
 
@@ -204,6 +205,8 @@ export const sameCoach = (sheet: string, fmb: string) => {
 export async function coachPhotoFor(teamName: string, coachName: string): Promise<string> {
   if (!words(coachName).length) return '';
   const c = await coachForTeam(teamName).catch(() => null);
-  if (!c || !sameCoach(coachName, c.name)) return '';
-  return `${IMG}/${c.id}.png`;
+  if (c && sameCoach(coachName, c.name)) return `${IMG}/${c.id}.png`;
+  // Flashscore's, when FotMob is not answering: it files a coach the way it does
+  // a player, by name and by the club he is at.
+  return (await fsPlayersByName([coachName], teamName).catch(() => null))?.get(coachName)?.photo || '';
 }

@@ -945,6 +945,32 @@ export async function bzzMatch(eventId: string): Promise<BzzMatchView> {
   };
 }
 
+export type SideRatings = { num: string; name: string; rating: number }[];
+
+/**
+ * Published match ratings for a fixture another source is drawing, substitutes
+ * included — ESPN has none of its own. Empty when Bzzoiro does not carry it.
+ */
+export async function bzzRatings(espnLeague: string, kickoff: Date, homeName: string, awayName: string): Promise<{ home: SideRatings; away: SideRatings }> {
+  const none = { home: [], away: [] };
+  try {
+    const ev = await findEvent(espnLeague, kickoff, homeName, awayName);
+    if (!ev) return none;
+    const [stats, sheet] = await Promise.all([
+      bzzGet<any>(`/api/v2/events/${ev.id}/player-stats/`, 60_000),
+      bzzGet<any>(`/api/v2/events/${ev.id}/lineups/`, 60_000),
+    ]);
+    const by = new Map<number, number>();
+    for (const p of stats?.player_stats || []) if (Number(p.rating) > 0) by.set(p.player_id, Number(p.rating));
+    const side = (x: any): SideRatings => [...(x?.players || []), ...(x?.substitutes || [])]
+      .filter((p: any) => by.has(p.id))
+      .map((p: any) => ({ num: String(p.jersey_number || ''), name: fixText(p.name || p.short_name || ''), rating: by.get(p.id)! }));
+    return { home: side(sheet?.lineups?.home), away: side(sheet?.lineups?.away) };
+  } catch {
+    return none;
+  }
+}
+
 export type AddedTime = { first: number | null; second: number | null };
 
 /**

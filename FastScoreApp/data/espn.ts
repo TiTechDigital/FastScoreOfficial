@@ -15,7 +15,6 @@ import { ESPN_SITE_BASE, ESPN_V2_BASE } from './config';
 import type { Nav } from './nav';
 import { formatMinuteLabel, type TimelineRow, type TableRowVM } from './logic';
 import { ESPN_LEAGUE_BY_ID, ESPN_LEAGUE_BY_SLUG, leagueIdFromUid, type EspnLeagueMeta } from './espnLeagues';
-import { ratingScale } from './rating';
 import type { FmbMatchPlayer, FmbStatItem } from './fmb';
 
 // Through the proxy for the shared edge/KV cache (data/config.ts).
@@ -694,24 +693,13 @@ const athId = (a: any) => String(a?.id ?? '');
 function abbrev(full: string): string {
   const parts = (full || '').trim().split(/\s+/).filter(Boolean);
   if (parts.length < 2) return full || '';
-  return `${parts[0][0]}. ${parts[parts.length - 1]}`;
+  // The small words belong to the surname: "M. De Cuyper", not "M. Cuyper".
+  let from = parts.length - 1;
+  while (from > 1 && PARTICLE.test(parts[from - 1])) from--;
+  return `${parts[0][0]}. ${parts.slice(from).join(' ')}`;
 }
+const PARTICLE = /^(van|von|der|den|de|del|della|da|di|do|dos|das|du|le|la|el|al|ben|bin|ter|ten|st\.?)$/i;
 const eventName = (a: any) => abbrev(fixText(a?.displayName || a?.shortName || ''));
-// One scale for the whole app (data/rating.ts).
-const ratingBg = ratingScale;
-
-// Per-player match rating. ESPN publishes no rating for soccer, so derive a
-// readable one from the stats it does publish (goals, assists, cards, fouls).
-function ratingFrom(stats: any[], goals: number, assists: number, red: boolean, yellow: boolean): string {
-  const get = (n: string) => {
-    const s = stats?.find((x) => x.name === n);
-    return s ? Number(s.value) || 0 : 0;
-  };
-  let r = 6.4 + goals * 1.1 + assists * 0.7 + get('shotsOnTarget') * 0.12 + get('foulsSuffered') * 0.04
-    - get('foulsCommitted') * 0.06 - (yellow ? 0.3 : 0) - (red ? 1.2 : 0) - get('ownGoals') * 1.0;
-  r = Math.max(4, Math.min(10, r));
-  return r.toFixed(1);
-}
 
 // All per-player facts pulled out of keyEvents, keyed by athlete id so the
 // lineup can join against them. ESPN lists a substitution's participants as
@@ -960,14 +948,16 @@ function lineupFrom(
     const id = athId(r.athlete);
     const goals = buckets.goals[id] || 0;
     const assists = buckets.assists[id] || 0;
-    const rt = ratingFrom(r.stats, goals, assists, buckets.reds.has(id), buckets.yellows.has(id));
     const nat = nations[id];
     return {
       id,
       x, y, num: parseInt(r.jersey, 10) || i + 1, name,
       pos: r.position?.displayName || r.position?.name || '',
-      rating: rt, ratingBg: ratingBg(parseFloat(rt)),
-      nav: { type: 'player', name, teamId: teamKey, num: parseInt(r.jersey, 10) || i + 1, pos: r.position?.displayName || '', full: fullName(r.athlete), pid: id ? `espn:${id}` : '', photo: headshotOf(r.athlete) || '', country: nat?.country || '', flag: nat?.flag || '', rating: rt, goals, assists } as Nav,
+      // ESPN rates nobody. This used to be worked out here from goals, shots and
+      // cards, and read as a published rating; the screen now asks a source that
+      // has them (bzzRatings in data/bzz.ts) and shows none when there is none.
+      rating: '', ratingBg: '',
+      nav: { type: 'player', name, teamId: teamKey, num: parseInt(r.jersey, 10) || i + 1, pos: r.position?.displayName || '', full: fullName(r.athlete), pid: id ? `espn:${id}` : '', photo: headshotOf(r.athlete) || '', country: nat?.country || '', flag: nat?.flag || '', rating: '', goals, assists } as Nav,
       goals, assists, subOff: !!r.subbedOut, subMin: subMinOf(id, 'off'),
       flag: nat?.flag, country: nat?.country, photoAlt: headshotOf(r.athlete),
     };
