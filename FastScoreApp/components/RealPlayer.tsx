@@ -397,7 +397,8 @@ export default function RealPlayer({ view: p }: { view: PlayerView }) {
                       {r.yellow ? <View style={[styles.pipCard, { backgroundColor: '#D9A400' }]} /> : null}
                       {r.red ? <View style={[styles.pipCard, { backgroundColor: '#E0393E' }]} /> : null}
                     </View>
-                    <Text style={styles.mSub} numberOfLines={2}>{sub}</Text>
+                    <Text style={styles.mSub} numberOfLines={r.absent ? 1 : 2}>{sub}</Text>
+                    {r.absent ? <Text style={styles.mSub} numberOfLines={1}>{r.absent}</Text> : null}
                   </View>
                   {r.us != null && r.them != null ? (
                     <View style={[styles.mScore, { backgroundColor: r.result ? resultColor(r.result, t.mute) : t.surface }]}>
@@ -406,7 +407,9 @@ export default function RealPlayer({ view: p }: { view: PlayerView }) {
                   ) : null}
                   <View style={styles.mRate}>
                     {r.benched ? (
-                      <Text style={styles.mBench}>Bench</Text>
+                      r.absent
+                        ? <MaterialCommunityIcons name={/suspen|card/i.test(r.absent) ? 'card' : 'medical-bag'} size={16} color={t.mute} accessibilityLabel={r.absent} />
+                        : <Text style={styles.mBench}>Bench</Text>
                     ) : parseFloat(r.rating) > 0 ? (
                       <RatingChip value={r.rating} bg={t.accent} fontSize={12.5} potm={r.motm} />
                     ) : (

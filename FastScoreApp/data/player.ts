@@ -35,6 +35,7 @@ import { flagForCountry, nationalFlag } from './fmb';
 import { fsPlayer, fsSearchPlayer, fsYmd, type FsPlayer } from './fs';
 import type { Nav } from './nav';
 import { TM_BASES, USE_TRANSFERMARKT, FMB_DATA, ESPN_WEB_BASE } from './config';
+import { fmbDown, fmbFetch } from './fmbgate';
 
 const FMB = FMB_DATA;
 const PHOTO = 'https://images.fotmob.com/image_resources/playerimages';
@@ -66,7 +67,7 @@ async function timedFetch(url: string): Promise<Response> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
   try {
-    return await fetch(url, { signal: ctrl.signal });
+    return await (url.startsWith(FMB) ? fmbFetch : fetch)(url, { signal: ctrl.signal });
   } finally {
     clearTimeout(timer);
   }
@@ -725,7 +726,8 @@ async function findTsdb(name: string, club: string, strict: boolean): Promise<Ts
         return {
           id: String(best.idPlayer || ''),
           name: String(best.strPlayer || ''),
-          team: String(best.strTeam || ''),
+          // "_Retired Soccer", "_Free Agent" — its own filing, not clubs.
+          team: String(best.strTeam || '').startsWith('_') ? '' : String(best.strTeam || ''),
           born: String(best.dateBorn || ''),
           nationality: String(best.strNationality || ''),
           position: String(best.strPosition || ''),
@@ -778,6 +780,16 @@ type EspnAthlete = {
   age: string; country: string; height: string; weight: string; flag: string;
 };
 
+// ESPN writes 6' 5" and 205 lbs; every other source here is metric.
+const metricHeight = (s: string): string => {
+  const m = /(\d+)'\s*(\d+)?/.exec(s);
+  return m ? `${Math.round((Number(m[1]) * 12 + Number(m[2] || 0)) * 2.54)} cm` : s;
+};
+const metricWeight = (s: string): string => {
+  const m = /([\d.]+)\s*lbs?/i.exec(s);
+  return m ? `${Math.round(Number(m[1]) * 0.4536)} kg` : s;
+};
+
 async function espnAthlete(id: string): Promise<EspnAthlete | null> {
   if (!id) return null;
   try {
@@ -791,8 +803,8 @@ async function espnAthlete(id: string): Promise<EspnAthlete | null> {
       shirt: String(a.jersey || ''),
       age: a.age != null ? String(a.age) : '',
       country: String(a.citizenship || ''),
-      height: String(a.displayHeight || ''),
-      weight: String(a.displayWeight || ''),
+      height: metricHeight(String(a.displayHeight || '')),
+      weight: metricWeight(String(a.displayWeight || '')),
       flag: String(a.flag?.href || ''),
     };
   } catch {
@@ -966,6 +978,12 @@ async function tmFind(name: string, club: string, clubName = ''): Promise<string
   return await tmFindInSquad(wanted.surname, wanted.initial, clubName || club || '', firstNameOf(name));
 }
 
+/** "2034-06-30" → "30 Jun 2034"; anything else as it came. */
+const longDate = (s: string): string => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  return m ? `${Number(m[3])} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(m[2]) - 1]} ${m[1]}` : s;
+};
+
 async function tmProfile(id: string): Promise<TmProfile | null> {
   const d = await tm<any>(`/players/${encodeURIComponent(id)}/profile`);
   if (!d?.name) return null;
@@ -984,7 +1002,7 @@ async function tmProfile(id: string): Promise<TmProfile | null> {
     citizenship: cit.filter(Boolean).join(', '),
     shirt: String(d.shirtNumber || '').replace(/^#/, ''),
     club: String(d?.club?.name || ''),
-    contractExpires: String(d?.club?.contractExpires || ''),
+    contractExpires: longDate(String(d?.club?.contractExpires || '')),
     marketValue: d.marketValue ?? null,
   };
 }
@@ -1144,7 +1162,9 @@ function mergeTransfers(rows: PlayerTransfer[], prior: PlayerTransfer[]): Player
     const start = seasonYear(p.joined);
     const end = seasonYear(p.departed) || start;
     return rows.some((t) => {
-      if (key(t.club) !== k && key(t.from || '') !== k) return false;
+      // "Dortmund" and "Borussia Dortmund" are one club.
+      const same = (c: string) => !!c && (key(c) === k || clubNameScore(c, p.club) >= 50);
+      if (!same(t.club) && !same(t.from || '')) return false;
       const y = yearOf(t);
       // A club Transfermarkt names but neither side dates is taken as the same
       // spell: two undated rows for one club is a duplicate, not a return.
@@ -1249,6 +1269,8 @@ export type PlayerMatch = {
   motm: boolean;
   /** True when the player did not get on the pitch at all. */
   benched: boolean;
+  /** Why, when it was not the bench: "Thigh injury", "Suspended". */
+  absent?: string;
   /** 'W' | 'D' | 'L' from this player's side, or '' when unknown. */
   result: string;
   home: boolean;
@@ -2011,6 +2033,28 @@ export const profileIsComplete = (v: PlayerView): boolean =>
 // hundred milliseconds along rather than starting again from nothing.
 const pending = new Map<string, Promise<PlayerView | null>>();
 
+// The page as soon as there is one.
+//
+// Transfermarkt is the last thing asked and the slowest to answer, and all it adds
+// is fees and a value history. The season, the matches and the career are known
+// seconds earlier, so they are handed over then and the rest arrives into them.
+const early = new Map<string, PlayerView>();
+const earlyListeners = new Map<string, Set<(v: PlayerView) => void>>();
+
+export function onEarlyProfile(key: string, fn: (v: PlayerView) => void): () => void {
+  const now = early.get(key);
+  if (now) fn(now);
+  const set = earlyListeners.get(key) || new Set();
+  set.add(fn);
+  earlyListeners.set(key, set);
+  return () => { set.delete(fn); if (!set.size) earlyListeners.delete(key); };
+}
+
+function showEarly(key: string, view: PlayerView) {
+  early.set(key, view);
+  earlyListeners.get(key)?.forEach((fn) => fn(view));
+}
+
 export function playerByName(
   name: string,
   teamHint?: string,
@@ -2022,7 +2066,7 @@ export function playerByName(
   const already = pending.get(key);
   if (already) return already;
   const run = resolveProfile(name, teamHint, full, pid, seed)
-    .finally(() => { pending.delete(key); });
+    .finally(() => { pending.delete(key); early.delete(key); });
   pending.set(key, run);
   return run;
 }
@@ -2049,6 +2093,7 @@ function fsPlayerView(p: FsPlayer, seed?: PlayerSeed): PlayerView {
   out.sources = ['Flashscore'];
   out.name = p.name;
   out.keeper = p.keeper;
+  out.injury = p.injury;
   out.photo = p.photo;
   out.photoAlt = seed?.photo || '';
   out.teamName = p.teamName;
@@ -2071,7 +2116,10 @@ function fsPlayerView(p: FsPlayer, seed?: PlayerSeed): PlayerView {
   out.season = season;
   out.leagueName = now?.competition || '';
   const thisSeason = [...p.league, ...p.cups, ...p.international].filter((r) => r.season === season || r.season === season.replace('/', '-'));
-  const sum = (k: 'apps' | 'goals' | 'assists' | 'yellow' | 'red') => thisSeason.reduce((a, r) => a + r[k], 0);
+  // The card is headed with the league, so it counts the league; the cups are in
+  // the competition list under it.
+  const inLeague = p.league.filter((r) => r.season === season && r.competition === out.leagueName);
+  const sum = (k: 'apps' | 'goals' | 'assists' | 'yellow' | 'red') => inLeague.reduce((a, r) => a + r[k], 0);
   if (thisSeason.length) {
     out.stats = [
       { label: 'Matches', value: String(sum('apps')) },
@@ -2099,6 +2147,7 @@ function fsPlayerView(p: FsPlayer, seed?: PlayerSeed): PlayerView {
       minutes: m.minutes ? `${m.minutes}'` : '',
       goals: m.goals, assists: m.assists, yellow: m.yellow, red: m.red,
       rating: m.rating, motm: false, benched: !m.minutes || m.minutes === '0',
+      absent: m.absent || undefined,
       result: m.result, home: m.mineHome,
       conceded: them ?? 0, cleanSheet: them === 0,
     };
@@ -2136,8 +2185,16 @@ async function fsPlayerByName(name: string, club: string): Promise<FsPlayer | nu
   const hits = await fsSearchPlayer(parsed.surname || name);
   const want = normName(name);
   const sameClub = (t: string) => !club || !t || clubNameScore(t, club) > 0;
-  const hit = hits.find((h) => normName(h.name) === want && sameClub(h.team))
-    || hits.find((h) => !!parsed.surname && normName(h.name).includes(normName(parsed.surname)) && !!club && clubNameScore(h.team, club) > 0);
+  // Flashscore files a player surname first; `display` is the name as spoken.
+  const named = hits.filter((h) => sameClub(h.team));
+  // Two men with one surname at one club — the initial has to agree.
+  const first = parsed.whole.split(' ')[0] || '';
+  const initialOk = (h: { display: string }) => {
+    if (!first || first === parsed.surname) return true;
+    return normName(h.display).split(' ').some((w) => w.startsWith(first.charAt(0)));
+  };
+  const hit = named.find((h) => normName(h.display) === want || normName(h.name) === want)
+    || named.find((h) => !!parsed.surname && normName(h.name).includes(normName(parsed.surname)) && !!club && clubNameScore(h.team, club) > 0 && initialOk(h));
   return hit ? fsPlayer(hit.path).catch(() => null) : null;
 }
 
@@ -2168,13 +2225,14 @@ async function resolveProfile(
   // match links every player this way, and only FotMob has the season sheet,
   // the ratings and the career. When it knows the player, its page leads.
   let fsFmbId = '';
+  let fsv: PlayerView | null = null;
   if (kind === 'fs' && rawId) {
     const [fsp, found] = await Promise.all([
       fsPlayer(rawId).catch(() => null),
       findPlayer(name, teamHint, full, seed?.shirt, tier).catch(() => null),
     ]);
     if (found) fsFmbId = found;
-    else if (fsp) return fsPlayerView(fsp, seed);
+    else if (fsp) fsv = fsPlayerView(fsp, seed);
   }
   const fmbId = (kind === 'fmb' && rawId ? rawId : '') || fsFmbId;
   const espnId = kind === 'espn' && rawId ? rawId : '';
@@ -2199,7 +2257,7 @@ async function resolveProfile(
   try {
     // The shirt number travels with every link into this screen and is the one
     // thing that tells two squad-mates with the same surname apart.
-    const id = fmbId || (await findPlayer(espn?.name || name, teamHint || espn?.team, full || espn?.name, seed?.shirt, tier));
+    const id = fmbId || (fsv ? '' : await findPlayer(espn?.name || name, teamHint || espn?.team, full || espn?.name, seed?.shirt, tier));
     if (id) fmb = await loadPlayer(id);
     else note(log, 'FotMob', 'no match');
   } catch (e) {
@@ -2220,8 +2278,32 @@ async function resolveProfile(
     }
   }
 
-  const canonClub = club || normTeam(fmb?.teamName || espn?.team || '');
-  const canonical = fmb?.name || espn?.name || full || name;
+  // No FotMob: Flashscore has the season, the matches and the career, whichever
+  // provider's lineup the tap came from. It used to be asked only for players
+  // ESPN had never heard of, so Haaland — whom ESPN knows by name, height and
+  // nothing else — opened a page with no matches on it.
+  if (!fmb && !fsv) {
+    const fsp = await fsPlayerByName(espn?.name || full || name, teamHint || espn?.team || '').catch(() => null);
+    if (fsp) fsv = fsPlayerView(fsp, seed);
+    else note(log, 'Flashscore', 'no match');
+  }
+  // Its full spelling is what FotMob's search may have been missing.
+  if (!fmb && fsv && !fmbDown() && kind !== 'fs' && normName(fsv.name) !== normName(espn?.name || full || name)) {
+    try {
+      const id = await findPlayer(fsv.name, fsv.teamName || teamHint, fsv.name, seed?.shirt, tier);
+      if (id) fmb = await loadPlayer(id);
+    } catch { /* Flashscore's page stands */ }
+  }
+  if (fmb) fsv = null;
+  const first = fmb || fsv;
+  if (first) {
+    const now: PlayerView = { ...first, facts: [...first.facts], shirt: first.shirt || espn?.shirt || seed?.shirt || '' };
+    if (!hasFact(now.facts, 'Height') && espn?.height) now.facts.push({ label: 'Height', value: espn.height });
+    showEarly(profileKey(name, teamHint, pid), now);
+  }
+
+  const canonClub = club || normTeam(first?.teamName || espn?.team || '');
+  const canonical = first?.name || espn?.name || full || name;
 
   // Every spelling worth trying, best first. This used to be the single
   // `canonical` name — which is FotMob's when FotMob answered, and the raw
@@ -2231,7 +2313,7 @@ async function resolveProfile(
   // The surname is always worth a try on its own; it is what the two name-indexed
   // directories can actually match.
   const spellings: string[] = [];
-  for (const cand of [fmb?.name, espn?.name, full, name, surname]) {
+  for (const cand of [first?.name, espn?.name, full, name, surname]) {
     const q = String(cand || '').trim();
     if (q.length >= 3 && !spellings.includes(q)) spellings.push(q);
   }
@@ -2252,7 +2334,7 @@ async function resolveProfile(
   // this way, and the sentence it returns is the one thing on the page that says
   // who the player is rather than what they have done.
   const [tsRes, wikiRes] = await Promise.allSettled([
-    firstOf('TheSportsDB', (q) => findTsdb(q, canonClub, !!(fmb || espn))),
+    firstOf('TheSportsDB', (q) => findTsdb(q, canonClub, !!(first || espn))),
     firstOf('Wikipedia', (q) => wikiPlayer(q)),
   ]);
   const ts = tsRes.status === 'fulfilled' ? tsRes.value : null;
@@ -2269,7 +2351,7 @@ async function resolveProfile(
   // resolve the player properly, their full spelling is exactly the query FotMob
   // needed, and asking again costs one request. This is what turns a
   // TheSportsDB-only page into a complete one.
-  if (!fmb) {
+  if (!fmb && !fsv && !fmbDown()) {
     const better = [ts?.name, wiki?.title].map((n) => String(n || '').trim()).filter((n) => n.length >= 3);
     for (const q of better) {
       if (spellings.includes(q)) continue;
@@ -2287,10 +2369,10 @@ async function resolveProfile(
   // below (see the merge further down) — it must not count as a resolved
   // player here either, or the page would render almost entirely blank
   // instead of the honest "no profile available" state.
-  const wikiUsable = !!wiki && (!!fmb || !!ts || !club);
+  const wikiUsable = !!wiki && (!!first || !!fmb || !!ts || !club);
   // Nobody with ids or stats knew this player: Flashscore, by name and club.
   // TheSportsDB alone does not count: it has a face and old clubs, no matches.
-  if (!fmb && !espn) {
+  if (!fmb && !espn && !fsv && ts?.name) {
     const fsp = await fsPlayerByName(ts?.name || full || name, teamHint || ts?.team || '').catch(() => null);
     if (fsp) {
       const v = fsPlayerView(fsp, seed);
@@ -2300,9 +2382,10 @@ async function resolveProfile(
       return v;
     }
   }
-  if (!fmb && !ts && !espn && !wikiUsable && !seeded) return null;
+  const base = fmb || fsv;
+  if (!base && !ts && !espn && !wikiUsable && !seeded) return null;
 
-  const out: PlayerView = fmb ? { ...fmb, facts: [...fmb.facts] } : blank();
+  const out: PlayerView = base ? { ...base, facts: [...base.facts], sources: [...base.sources] } : blank();
 
   // ESPN fills the identity fields FotMob would otherwise have been the only
   // source of, and is what carries a player FotMob has never indexed.
@@ -2334,7 +2417,7 @@ async function resolveProfile(
     // 404s its bucket has outside the big leagues.
     const cut = ts.cutout || ts.thumb;
     if (cut) {
-      if (fmb && out.photo) out.photoAlt = out.photoAlt || cut;
+      if (base && out.photo) out.photoAlt = out.photoAlt || cut;
       else {
         out.photoAlt = out.photo || '';
         out.photo = cut;
@@ -2349,13 +2432,13 @@ async function resolveProfile(
     }
     if (!out.flag && ts.nationality) out.flag = flagForCountry(ts.nationality) || '';
     // The one thing neither FotMob nor any of the four match providers publishes.
-    out.transfers = await tsdbTransfers(ts.id);
+    if (!fsv || !out.transfers.length) out.transfers = await tsdbTransfers(ts.id);
   }
 
   // The career is the reliable spine of a transfer history; TheSportsDB supplies
   // what kind of move each one was. Ordering comes from the career, never from
   // TheSportsDB's own row order, which has none.
-  if (out.seasons.length) {
+  if (out.seasons.length && !fsv) {
     const spells = spellsFromCareer(out.seasons);
     if (spells.length) {
       // Matched fuzzily, not on the exact string: the two sources spell the same
@@ -2425,7 +2508,7 @@ async function resolveProfile(
   // is trusted on its own only when there was no specific club to check it
   // against in the first place; otherwise it only enriches a player one of
   // the club-aware directories already confirmed.
-  if (wiki && (fmb || ts || !club)) {
+  if (wiki && (base || ts || !club)) {
     out.sources = [...out.sources, 'Wikipedia'];
     out.name = out.name || wiki.title;
     out.bio = wiki.bio;
@@ -2455,7 +2538,7 @@ async function resolveProfile(
     }
     // Named as a source only when it is carrying the page rather than topping it
     // up, so the footer stays honest about where the content came from.
-    const seedOnly = !fmb && !ts && !espn && !wiki;
+    const seedOnly = !base && !ts && !espn && !wiki;
     if (seedOnly) {
       out.sources = [...out.sources, 'match lineup'];
       // Everything the team sheet knew, as facts.
@@ -2501,7 +2584,7 @@ async function resolveProfile(
         if (prof) {
           // When nothing but the team sheet named this player, Transfermarkt's
           // spelling is the real one — the sheet only had "Esteves I.".
-          const sheetNamedOnly = !fmb && !espn && !ts && !wiki;
+          const sheetNamedOnly = !base && !espn && !ts && !wiki;
           if (sheetNamedOnly && prof.name) out.name = prof.name;
           out.name = out.name || prof.name;
           if (!hasFact(out.facts, 'Age') && prof.age) out.facts.unshift({ label: 'Age', value: prof.age });
@@ -2578,7 +2661,9 @@ async function resolveProfile(
           // elsewhere. Transfermarkt calls those free transfers and so should
           // this, rather than leaving the column blank.
           for (const t of tmTr) if (!t.kind && !t.stated && !t.fee && t.from) t.kind = 'Free transfer';
-          out.transfers = mergeTransfers(tmTr, out.transfers);
+          // Flashscore's list is the same moves in its own spelling; the loans it
+          // names have been carried across above.
+          out.transfers = fsv ? tmTr : mergeTransfers(tmTr, out.transfers);
         }
         out.marketHistory = mv;
       }

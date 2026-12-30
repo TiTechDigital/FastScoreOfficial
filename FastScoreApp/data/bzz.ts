@@ -139,6 +139,8 @@ const EXONYM: [RegExp, string][] = [
   [/\bcologne\b/g, 'koln'],
   [/\bmunich\b/g, 'munchen'],
   [/\bseville\b/g, 'sevilla'],
+  // Flashscore's "Newcastle Utd" is everybody else's "Newcastle United".
+  [/\butd\b/g, 'united'],
 ];
 
 function normOf(s: string): string {

@@ -125,8 +125,8 @@ export default function CompetitionScreen() {
 
   // Champions by season, so the picker and the history rows agree.
   const champions = useMemo(() => {
-    const map = new Map<string, { winner: string; winnerId: string }>();
-    for (const w of view?.winners || []) map.set(w.season, { winner: w.winner, winnerId: w.winnerId });
+    const map = new Map<string, { winner: string; winnerId: string; winnerLogo?: string }>();
+    for (const w of view?.winners || []) map.set(w.season, { winner: w.winner, winnerId: w.winnerId, winnerLogo: w.winnerLogo });
     return map;
   }, [view?.winners]);
   const championOf = (name: string) => champions.get(name);
@@ -362,7 +362,7 @@ export default function CompetitionScreen() {
                     <View style={styles.champRow}>
                       <Text style={styles.champTxt} numberOfLines={1}>{champ.winner}</Text>
                       <TeamLogo
-                        source={champ.winnerId ? { uri: fmbTeamLogo(champ.winnerId) } : undefined}
+                        source={champ.winnerId ? { uri: fmbTeamLogo(champ.winnerId) } : champ.winnerLogo ? { uri: champ.winnerLogo } : undefined}
                         name={champ.winner}
                         color={t.accent}
                         label={champ.winner.slice(0, 3).toUpperCase()}
@@ -573,14 +573,14 @@ export default function CompetitionScreen() {
           <View style={{ flex: 1 }} />
           <Pressable
             style={styles.champion}
-            onPress={() => go(w.winnerId ? teamNavForId(w.winnerId) : teamNavForName(w.winner, leagueTier(view.name)))}
+            onPress={() => go(w.winnerNav ? w.winnerNav : w.winnerId ? teamNavForId(w.winnerId) : teamNavForName(w.winner, leagueTier(view.name)))}
           >
             <View style={{ alignItems: 'flex-end', minWidth: 0, flexShrink: 1 }}>
               <Text style={styles.playerName} numberOfLines={1}>{w.winner}</Text>
               {w.runnerUp ? <Text style={styles.meta} numberOfLines={1}>Runner-up {w.runnerUp}</Text> : null}
             </View>
             <TeamLogo
-              source={w.winnerId ? { uri: fmbTeamLogo(w.winnerId) } : undefined}
+              source={w.winnerId ? { uri: fmbTeamLogo(w.winnerId) } : w.winnerLogo ? { uri: w.winnerLogo } : undefined}
               name={w.winner}
               color={t.accent}
               label={w.winner.slice(0, 3).toUpperCase()}
@@ -695,10 +695,10 @@ export default function CompetitionScreen() {
       <SectionLabel style={{ marginBottom: 12 }}>{`${shortSeason(view.season)} champions`}</SectionLabel>
       <Pressable
         style={styles.championRow}
-        onPress={() => go(view.champion!.winnerId ? teamNavForId(view.champion!.winnerId) : teamNavForName(view.champion!.winner, leagueTier(view.name)))}
+        onPress={() => go(view.champion!.winnerNav ? view.champion!.winnerNav : view.champion!.winnerId ? teamNavForId(view.champion!.winnerId) : teamNavForName(view.champion!.winner, leagueTier(view.name)))}
       >
         <TeamLogo
-          source={view.champion.winnerId ? { uri: fmbTeamLogo(view.champion.winnerId) } : undefined}
+          source={view.champion.winnerId ? { uri: fmbTeamLogo(view.champion.winnerId) } : view.champion.winnerLogo ? { uri: view.champion.winnerLogo } : undefined}
           name={view.champion.winner}
           color={t.accent}
           label={view.champion.winner.slice(0, 3).toUpperCase()}

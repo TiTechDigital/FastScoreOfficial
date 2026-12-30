@@ -28,6 +28,7 @@
 // so, the same way a player does (data/player.ts).
 
 import { FMB_DATA, ESPN_WEB_BASE, ESPN_SITE_BASE } from './config';
+import { fmbFetch } from './fmbgate';
 import { normTeam, searchName, localised, clubNameScore } from './bzz';
 import { parseTeamQuery, rowTier, type Tier } from './tier';
 import { searchFeedTeams, type TeamHit as FeedTeamHit } from './teamfeed';
@@ -57,7 +58,7 @@ async function get<T = any>(path: string): Promise<T> {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
     try {
-      const res = await fetch(url, { signal: ctrl.signal });
+      const res = await fmbFetch(url, { signal: ctrl.signal });
       if (!res.ok) throw new Error(`team ${res.status}`);
       const data = await res.json();
       if (data == null) throw new Error('empty');

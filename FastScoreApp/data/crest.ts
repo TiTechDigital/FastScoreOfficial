@@ -22,6 +22,7 @@
 import { useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { FMB_DATA, ESPN_WEB_BASE } from './config';
+import { fmbFetch } from './fmbgate';
 import { normTeam, clubKey, matchScore, searchName } from './bzz';
 import { rowTier, teamTier, parseTeamQuery } from './tier';
 import { fmbTeamLogo } from './fmb';
@@ -140,7 +141,7 @@ export const isLowRes = (src: any): boolean => {
 type Directory = (key: string, name: string) => Promise<string | undefined>;
 
 const json = async (url: string): Promise<any> => {
-  const res = await fetch(url);
+  const res = await (url.startsWith(FMB_DATA) ? fmbFetch(url) : fetch(url));
   if (!res.ok) throw new Error(String(res.status));
   return res.json();
 };

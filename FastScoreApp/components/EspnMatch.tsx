@@ -41,7 +41,7 @@ import { publish as publishScore, seed as seedScoreBoard, scoreOf, subscribe as 
 import { watchScores, type LiveScore } from '../data/livescores';
 import { bzzSupplement, bzzRatings, type SideRatings, bzzTable, bzzAddedTime, formBadges, formFor, matchScore, type BzzSupplement, type AddedTime } from '../data/bzz';
 import { fmbSupplement, fmbMomentum, fmbFind, fmbTable, fmbH2H, fmbTeamLogo, type H2HView, fmbTableForFixture, fmbTableByName, lastKey as surnameKey, asPitch, asBench, ratingColor, type FmbSupplement, type FmbGoalShot } from '../data/fmb';
-import { fsLineups, fsH2H, fsPlayersByName, isSmallFace, type FsLineups, type FsH2H, type FsH2HMatch } from '../data/fs';
+import { fsLineups, fsH2H, fsPastPlayers, fsPlayersByName, isSmallFace, type FsLineups, type FsH2H, type FsH2HMatch } from '../data/fs';
 import H2H from './H2H';
 import { momentumFromCommentary, type MomentumSeries } from '../data/momentum';
 import { liveMatchesFor, projectLive } from '../data/table';
@@ -983,11 +983,17 @@ export default function EspnMatch({ id }: { id: string }) {
         if (!need) continue;
         const from = new Map(rows.map((p) => [fullOf(p), String(p.country || '')]));
         void fsPlayersByName([...from.keys()], club, 12_000, from).then((got) => {
-          if (!on || !got.size) return;
-          setByName((was) => {
+          if (!on) return;
+          if (got.size) setByName((was) => {
             const next = new Map(was);
             got.forEach((x, name) => { if (x.photo) next.set(`${club}|${name}`, x.photo); });
             return next;
+          });
+          // An older match: whoever has moved on since. Only the men who played.
+          if (Date.now() - Date.parse(v.kickoff) < 45 * 86_400_000) return;
+          const gone = rows.filter((p, i) => (i < 11 || p.subOn) && !p.photo).map(fullOf).filter((n) => !got.get(n)?.photo);
+          void fsPastPlayers(gone, club, (name, photo) => {
+            if (on) setByName((was) => new Map(was).set(`${club}|${name}`, photo));
           });
         }).catch(() => {});
       }

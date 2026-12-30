@@ -25,6 +25,7 @@
 
 import { kickoffText } from './status';
 import { FMB_DATA, FMB_TABLE_BASE } from './config';
+import { fmbFetch } from './fmbgate';
 import { fixText, mono, colorFor, ymd, arrangeXI, type Sec, type EspnMatchView, type EspnStatGroup } from './espn';
 import { matchScore, pairScore, minutesApart } from './bzz';
 import type { Nav } from './nav';
@@ -53,7 +54,7 @@ export async function fmbGet<T = any>(path: string, ttl = 30 * 60_000): Promise<
   if (hit && Date.now() - hit.at < ttl) return hit.data as T;
   if (inflight.has(path)) return inflight.get(path)!;
   const p = (async () => {
-    const res = await fetch(FMB + path);
+    const res = await fmbFetch(FMB + path);
     if (!res.ok) throw new Error(`FMB ${res.status} ${path}`);
     const data = await res.json();
     cache.set(path, { at: Date.now(), data });

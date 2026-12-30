@@ -21,7 +21,7 @@ import { BackButton } from '../components/detail';
 import { Card } from '../components/ui';
 import RealPlayer from '../components/RealPlayer';
 import PlayerSkeleton from '../components/PlayerSkeleton';
-import { playerByName, lastLookup, cachedProfile, profileKey, profileIsComplete, type PlayerView } from '../data/player';
+import { playerByName, onEarlyProfile, lastLookup, cachedProfile, profileKey, profileIsComplete, type PlayerView } from '../data/player';
 import { pausePlayerWarm } from '../data/playerwarm';
 import { isSmallFace } from '../data/fs';
 import { fonts } from '../theme';
@@ -94,6 +94,15 @@ export default function PlayerScreen() {
       setFailed('The player directories did not answer in time.');
     }, 20_000);
 
+    // The season and the matches are drawn as soon as they are known; what comes
+    // later (fees, value history) lands in the page already being read.
+    const offEarly = onEarlyProfile(profileKey(name, teamHint, pid), (v) => {
+      if (!on) return;
+      clearTimeout(deadline);
+      setView((prev) => (prev && prev.sources.length > v.sources.length ? prev : v));
+      setLooking(false);
+    });
+
     playerByName(name, teamHint, full, pid, { name, club: teamHint, shirt, position: pos, photo, country, flag, rating, goals, assists, league })
       .then((v) => {
         if (!on) return;
@@ -107,11 +116,11 @@ export default function PlayerScreen() {
       .catch((e) => {
         if (!on) return;
         clearTimeout(deadline);
-        setView(null);
+        setView((prev) => prev);
         setLooking(false);
         setFailed(String(e?.message || e || 'lookup failed'));
       });
-    return () => { on = false; clearTimeout(deadline); };
+    return () => { on = false; clearTimeout(deadline); offEarly(); };
   }, [name, teamHint, full, pid, photo, country, flag, shirt, pos, rating, goals, assists, reloadKey]);
 
   // One face per player. The profile's own sources rank faces their own way —

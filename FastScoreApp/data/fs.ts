@@ -25,7 +25,7 @@ import { fixText, mono, colorFor, type Sec, type EspnMatchView, type EspnPlayer,
 import { flagForCountry } from './fmb';
 import type { Nav } from './nav';
 import type { TimelineRow, TableRowVM } from './logic';
-import { matchScore } from './bzz';
+import { matchScore, normTeam } from './bzz';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const FS = 'https://local-global.flashscore.ninja/2/x/feed/';
@@ -1952,6 +1952,43 @@ export async function fsCompetition(path: string): Promise<FsCompetition | null>
   };
 }
 
+export type FsSeason = { season: string; path: string; winner: string; winnerLogo: string; winnerPath: string };
+const archives = new Map<string, Promise<FsSeason[]>>();
+
+/**
+ * Every season Flashscore keeps for a competition, newest first, with the page
+ * each one lives on and who won it.
+ */
+export function fsArchive(path: string): Promise<FsSeason[]> {
+  const base = (path.endsWith('/') ? path : `${path}/`).replace(/-\d{4}(-\d{4})?\/$/, '/');
+  const hit = archives.get(base);
+  if (hit) return hit;
+  const p = (async () => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 12_000);
+    try {
+      const res = await fetch(`${FS_WEB}${base}archive/`, { headers: WEB_HEADERS, signal: ctrl.signal });
+      if (!res.ok) throw new Error(`FS archive ${res.status}`);
+      const data = windowJson(await res.text(), 'league_archive_data');
+      return (Array.isArray(data?.seasons) ? data.seasons : []).map((s: any): FsSeason => {
+        const w = s?.winners?.['1'];
+        return {
+          season: (/(\d{4}(?:\/\d{4})?)\s*$/.exec(String(s?.name || '')) || [])[1] || '',
+          path: String(s?.url || ''),
+          winner: fixText(String(w?.name || '')),
+          winnerLogo: String(w?.logoPath || ''),
+          winnerPath: w?.isTeam ? String(w?.url || '') : '',
+        };
+      }).filter((s: FsSeason) => s.season && s.path);
+    } finally {
+      clearTimeout(timer);
+    }
+  })();
+  archives.set(base, p);
+  p.catch(() => archives.delete(base));
+  return p;
+}
+
 export type FsClub = {
   id: string; name: string; logo: string; country: string; path: string;
   results: (FsPageRow & { competition: string; competitionPath: string })[];
@@ -2062,7 +2099,8 @@ export async function fsSearch(q: string, kind: 'team' | 'tournament'): Promise<
 
 /** The JSON object assigned to `window.<name> = {...}` in a page. */
 function windowJson(html: string, name: string): any {
-  const at = html.indexOf(`window.${name} = `);
+  let at = html.indexOf(`window.${name} = `);
+  if (at < 0) at = html.indexOf(`var ${name} = `);
   if (at < 0) return null;
   let i = html.indexOf('{', at);
   if (i < 0) return null;
@@ -2100,7 +2138,7 @@ function fsHtml(path: string, ttl = 10 * 60_000): Promise<string> {
   })();
   htmlCache.set(path, { at: Date.now(), p });
   p.catch(() => htmlCache.delete(path));
-  while (htmlCache.size > 30) htmlCache.delete(htmlCache.keys().next().value as string);
+  while (htmlCache.size > 6) htmlCache.delete(htmlCache.keys().next().value as string);
   return p;
 }
 
@@ -2116,6 +2154,8 @@ export type FsPlayerMatch = {
   homeScore: number | null; awayScore: number | null;
   mineHome: boolean; result: string; competition: string;
   minutes: string; goals: number; assists: number; yellow: number; red: number; rating: string;
+  /** Why he was not in it — "Thigh Injury", "Suspended" — when Flashscore says. */
+  absent: string;
 };
 export type FsCareerRow = {
   season: string; team: string; teamPath: string; teamLogo: string; competition: string;
@@ -2130,9 +2170,25 @@ export type FsPlayer = {
   total: { apps: number; goals: number; assists: number };
   transfers: { date: string; from: string; to: string; toLogo: string; kind: string; fee: string }[];
   keeper: boolean;
+  /** "Thigh injury · back around 2 Jan"; empty when fit. */
+  injury: string;
 };
 
 const n0 = (v: any) => { const n = Number(v); return isFinite(n) ? n : 0; };
+
+/** "Thigh Injury" → "Thigh injury", the way the rest of the app writes. */
+const sentence = (s: string) => { const x = fixText(s).trim(); return x ? x.charAt(0).toUpperCase() + x.slice(1).toLowerCase() : ''; };
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+// The badge beside the name: "Thigh Injury Estimated return: 02.01.2027".
+function injuryOf(head: string): string {
+  const label = decodeHtml((/data-icon="incidents_[^"]*"[^>]*aria-label="([^"]*)"/.exec(head) || [])[1] || '');
+  if (!label) return '';
+  const what = sentence(label.replace(/estimated return.*$/i, ''));
+  const back = /return\s*:?\s*(\d{2})\.(\d{2})\.(\d{4})/i.exec(label);
+  return [what, back ? `back around ${Number(back[1])} ${MONTHS[Number(back[2]) - 1]}` : ''].filter(Boolean).join(' · ');
+}
 
 /** A player's Flashscore page: `/player/loukili-karim/0nGVfMF2/`. */
 export async function fsPlayer(path: string): Promise<FsPlayer | null> {
@@ -2211,6 +2267,7 @@ export async function fsPlayer(path: string): Promise<FsPlayer | null> {
       minutes: val('595').replace(/'$/, ''),
       goals: n0(val('596')), assists: n0(val('541')), yellow: n0(val('599')), red: n0(val('600')),
       rating: m?.rating != null && m.rating !== '' ? String(m.rating) : '',
+      absent: sentence(String(m?.absenceTypeText || '')),
     };
   });
 
@@ -2244,6 +2301,7 @@ export async function fsPlayer(path: string): Promise<FsPlayer | null> {
     total: { apps: n0(total.matches_played), goals: n0(total.goals), assists: n0(total.assists) },
     transfers,
     keeper: /goalkeeper/i.test(position) || !!leagueTable?.isGoalkeeper,
+    injury: injuryOf(head),
   };
 }
 
@@ -2486,14 +2544,24 @@ export async function fsPlayersByName(
       const mine = nameWords(name), whole = [...mine].sort().join(' ');
       // Flashscore writes "Surname Forename"; the words are compared as a set.
       const exact = list.filter((x) => nameWords(String(x?.name || '')).sort().join(' ') === whole);
-      const here = (x: any) => (x?.teams || []).some((t: any) => t?.kind === 'TEAM' && matchScore(String(t?.name || ''), club) > 0);
+      const here = (x: any) => (x?.teams || []).some((t: any) => t?.kind === 'TEAM' && matchScore(normTeam(String(t?.name || '')), normTeam(club)) > 0);
       let hit = exact.find(here);
       if (!hit && mine.length > 1) {
         const near = list.filter((x) => {
           const w = nameWords(String(x?.name || ''));
-          return w.length > 1 && here(x) && w[0] === mine[mine.length - 1] && w[w.length - 1][0] === mine[0][0];
+          // "Haaland Erling Braut": any given name may be the one in use.
+          return w.length > 1 && here(x) && w[0] === mine[mine.length - 1] && w.slice(1).some((g) => g[0] === mine[0][0]);
         });
         if (near.length === 1) hit = near[0];
+      }
+      // Known by one name: Flashscore has "Exposito" and "Jofre" where the sheet
+      // has Edu Expósito and Jofre Carreras. Only when one such man is at the club.
+      if (!hit && mine.length > 1) {
+        const mono = list.filter((x) => {
+          const w = nameWords(String(x?.name || ''));
+          return w.length === 1 && w[0].length > 3 && mine.includes(w[0]) && here(x);
+        });
+        if (mono.length === 1) hit = mono[0];
       }
       if (!hit && country && exact.length === 1 && String(exact[0]?.defaultCountry?.name || '').toLowerCase() === country.toLowerCase()) hit = exact[0];
       if (!hit) { byName.set(key, null); return; }
@@ -2514,6 +2582,54 @@ export async function fsPlayersByName(
   })();
   await Promise.race([work, new Promise((r) => setTimeout(r, budgetMs))]);
   return out;
+}
+
+/**
+ * Players who have since left the club, for a match from another season.
+ *
+ * Search only knows where a man plays today, so a 2025 line-up opened in 2027
+ * missed everybody who had moved. His Flashscore page lists every season at every
+ * club, which settles it: the face is taken only when that career includes this
+ * club. One page per man, so it is asked for the ones still missing and no others.
+ */
+export async function fsPastPlayers(
+  names: string[], club: string, onFace: (name: string, photo: string) => void,
+): Promise<void> {
+  const want = normTeam(club);
+  const one = async (name: string) => {
+    const mine = nameWords(name);
+    // One word is not a name anybody can be told apart by.
+    if (mine.length < 2) return;
+    const key = `past|${name}|${club}`;
+    const known = byName.get(key);
+    if (known !== undefined) { if (known) onFace(name, known.photo); return; }
+    try {
+      const url = `${FS_SEARCH}?q=${encodeURIComponent(name)}&lang-id=1&type-ids=4&project-type-id=1&project-id=2&sport-ids=1`;
+      const res = await fetch(url, { headers: WEB_HEADERS });
+      if (!res.ok) return;
+      const body = await res.json();
+      const list = (Array.isArray(body) ? body : []).filter((x: any) => {
+        const w = nameWords(String(x?.name || ''));
+        return (x?.images || []).length && mine.every((m) => w.includes(m));
+      }).slice(0, 3);
+      for (const x of list) {
+        const p = await fsPlayer(`/player/${x.url}/${x.id}/`).catch(() => null);
+        if (!p) return;
+        if (![...p.league, ...p.cups].some((r) => matchScore(normTeam(r.team), want) > 0)) continue;
+        const img = x.images.find((i: any) => i?.variantTypeId === 15) || x.images[x.images.length - 1];
+        const got = { photo: img?.path ? fsImg(String(img.path)) : '', path: p.path };
+        byName.set(key, got);
+        if (got.photo) onFace(name, got.photo);
+        return;
+      }
+      byName.set(key, null);
+    } catch {
+      // Left with a shirt; the row still reads.
+    }
+  };
+  let i = 0;
+  const lane = async () => { while (i < names.length) await one(names[i++]); };
+  await Promise.all([lane(), lane(), lane()]);
 }
 
 /** Player faces from a club's recent team sheets, by Flashscore player id. */

@@ -7,6 +7,7 @@
 // by refereeSeason(), and Wikipedia adds a photo and a line when it has one.
 
 import { FMB_DATA } from './config';
+import { fmbFetch } from './fmbgate';
 import { fmbGet, findMatch } from './fmb';
 import { fixText } from './espn';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -136,7 +137,7 @@ const saveSums = () => {
 async function summarise(m: any): Promise<MatchSum | null> {
   const id = String(m.id);
   if (sums.has(id)) return sums.get(id)!;
-  const res = await fetch(`${FMB_DATA}/matchDetails?matchId=${id}`).catch(() => null);
+  const res = await fmbFetch(`${FMB_DATA}/matchDetails?matchId=${id}`).catch(() => null);
   if (!res?.ok) return null;
   const d = await res.json().catch(() => null);
   const box = d?.content?.matchFacts?.infoBox;

@@ -18,6 +18,7 @@
 // so, exactly as a player or a club does.
 
 import { FMB_DATA, ESPN_V2_BASE, ESPN_SITE_BASE } from './config';
+import { fmbDown, fmbFetch } from './fmbgate';
 import { normTeam, matchScore, searchName } from './bzz';
 import { leagueTier } from './tier';
 import { colorFor, fixText, mono } from './espn';
@@ -26,31 +27,35 @@ import { ESPN_LEAGUE_BY_SLUG, ESPN_LEAGUE_BY_ID } from './espnLeagues';
 import { wikiSeasonTable, tableLooksRight } from './wiki';
 import { teamNavForId, teamNavForName } from './team';
 import { dayText, leagueBadge } from './look';
-import { fsDaySections, fsCompetition, fsSearch, fsSeasonOf, type FsPageRow, type FsStandingsGroup } from './fs';
+import { fsArchive, fsDaySections, fsCompetition, fsPastPlayers, fsPlayersByName, fsSearch, fsSeasonOf, type FsPageRow, type FsSeason, type FsStandingsGroup } from './fs';
 import type { Nav } from './nav';
 import type { TableRowVM } from './logic';
 
 const FMB = FMB_DATA;
 const TIMEOUT_MS = 9_000;
+/** How long a page of the current season is kept before it is asked for again. */
+const VIEW_MS = 10 * 60_000;
 
 const cache = new Map<string, any>();
+const cachedAt = new Map<string, number>();
 const inflight = new Map<string, Promise<any>>();
 
 async function get<T = any>(path: string): Promise<T> {
   const url = FMB + path;
   const hit = cache.get(url);
-  if (hit) return hit as T;
+  if (hit && (url.includes('&season=') || Date.now() - (cachedAt.get(url) || 0) < VIEW_MS)) return hit as T;
   const running = inflight.get(url);
   if (running) return running;
   const p = (async () => {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
     try {
-      const res = await fetch(url, { signal: ctrl.signal });
+      const res = await fmbFetch(url, { signal: ctrl.signal });
       if (!res.ok) throw new Error(`league ${res.status}`);
       const data = await res.json();
       if (data == null) throw new Error('empty');
       cache.set(url, data);
+      cachedAt.set(url, Date.now());
       return data;
     } finally {
       clearTimeout(timer);
@@ -110,6 +115,9 @@ export type LeagueWinner = {
   winnerId: string;
   runnerUp: string;
   runnerUpId: string;
+  /** Crest and club link, for a champion with no FotMob id. */
+  winnerLogo?: string;
+  winnerNav?: Nav;
 };
 
 /** One table inside a competition played in groups. */
@@ -365,7 +373,8 @@ export async function leagueIdsForName(name: string, country = ''): Promise<stri
     if (best >= (country ? 250 : 100)) break;
   }
   if (best < 50) {
-    tiersByName.set(memo, []);
+    // Not found is worth remembering; not answered is not.
+    if (!fmbDown()) tiersByName.set(memo, []);
     idByName.set(memo, '');
     return [];
   }
@@ -959,19 +968,173 @@ function fsBracket(rows: FsPageRow[], clubNav: (name: string) => Nav): BracketRo
  * Home list that carries it, or else Flashscore's own search — same name, same
  * country, or nothing. Never a near miss.
  */
-async function fsColdLeague(name: string, country: string): Promise<LeagueView | null> {
-  const want = normTeam(name);
+// What the feeds call a competition, where Flashscore calls it something else.
+const FS_NAMES: Record<string, string> = {
+  'carabao cup': 'EFL Cup', 'league cup': 'EFL Cup', 'primeira liga': 'Liga Portugal', 'major league soccer': 'MLS',
+  'la liga': 'LaLiga', 'fifa world cup': 'World Championship', 'world cup': 'World Championship',
+  'european championship': 'Euro', 'uefa european championship': 'Euro', 'conference league': 'Conference League',
+};
+const fsPaths = new Map<string, string>();
+
+/** A competition's Flashscore page, by name and country; '' when there is none. */
+async function fsLeaguePath(name: string, country: string): Promise<string> {
+  const memo = `${normTeam(name)}|${normTeam(country)}`;
+  const had = fsPaths.get(memo);
+  if (had !== undefined) return had;
+  // "UEFA Champions League", "Spanish LaLiga": the organiser or the country in
+  // front is the feed's, not part of what the competition is called.
+  const bare = name.replace(/^(uefa|fifa|conmebol|concacaf|caf|afc)\s+/i, '')
+    .replace(/^(\S+)\s+(?=\S)/, (all, w: string) => (COUNTRY_WORDS[normTeam(w)] ? '' : all));
+  const names = [name, FS_NAMES[normTeam(name)], bare, FS_NAMES[normTeam(bare)]]
+    .filter((x, i, xs): x is string => !!x && xs.indexOf(x) === i);
+  const want = new Set(names.map(normTeam));
   const wantCountry = normTeam(country);
   const sameCountryName = (c: string) => !wantCountry || !c || normTeam(c) === wantCountry;
+  const keep = (path: string) => { fsPaths.set(memo, path); return path; };
+  for (const q of names) {
+    const hits = await fsSearch(q, 'tournament');
+    const hit = hits.find((h) => want.has(normTeam(h.name)) && sameCountryName(h.country));
+    if (hit) return keep(hit.path);
+  }
   for (const off of [0, -1, 1, -2, 2]) {
     const d = new Date(); d.setDate(d.getDate() + off);
     const secs = await fsDaySections(d, 10 * 60_000).catch(() => []);
-    const hit = secs.find((s) => normTeam(s.name) === want && sameCountryName(s.country) && String((s.nav as any)?.id || '').startsWith('fsl:'));
-    if (hit) return fsLeagueView(String((hit.nav as any).id).slice(4));
+    const hit = secs.find((s) => want.has(normTeam(s.name)) && sameCountryName(s.country) && String((s.nav as any)?.id || '').startsWith('fsl:'));
+    if (hit) return keep(String((hit.nav as any).id).slice(4));
   }
-  const hits = await fsSearch(name, 'tournament');
-  const hit = hits.find((h) => normTeam(h.name) === want && sameCountryName(h.country));
-  return hit ? fsLeagueView(hit.path) : null;
+  return '';
+}
+
+/** Top scorers and assists for a season, from ESPN, with Flashscore's faces. */
+async function espnLeaders(slug: string, season = ''): Promise<LeagueLeader[]> {
+  if (!slug) return [];
+  const year = seasonYear(season);
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+  try {
+    const ask = async (q: string) => {
+      const res = await fetch(`${ESPN_SITE_BASE}/${slug}/statistics${q}`, { signal: ctrl.signal });
+      return res.ok ? res.json() : null;
+    };
+    const [d, today] = await Promise.all([ask(year ? `?season=${year}` : ''), year ? ask('') : null]);
+    if (!d) return [];
+    // The response names the current season whichever one it holds, so a season it
+    // does not have is told by its scorers being today's.
+    const top = (x: any) => JSON.stringify((x?.stats?.[0]?.leaders || []).slice(0, 5).map((p: any) => [p?.athlete?.id, p?.value]));
+    if (year && (!today || top(d) === top(today))) return [];
+    const TITLES: Record<string, string> = { goalsLeaders: 'Top scorers', assistsLeaders: 'Assists' };
+    const boards: LeagueLeader[] = [];
+    for (const s of d?.stats || []) {
+      const title = TITLES[String(s?.name || '')];
+      if (!title) continue;
+      const players = (s?.leaders || []).slice(0, 5).map((x: any) => {
+        const name = fixText(String(x?.athlete?.displayName || ''));
+        const team = fixText(String(x?.athlete?.team?.displayName || ''));
+        return {
+          name, team, teamId: '', value: String(x?.value ?? ''), photo: '',
+          nav: { type: 'player', name, full: name, teamId: team, pid: x?.athlete?.id ? `espn:${x.athlete.id}` : '' } as Nav,
+        };
+      }).filter((p: { name: string; value: string }) => p.name && Number(p.value) > 0);
+      if (players.length) boards.push({ title, players });
+    }
+    const byClub = new Map<string, Set<string>>();
+    for (const p of boards.flatMap((b) => b.players)) byClub.set(p.team, (byClub.get(p.team) || new Set()).add(p.name));
+    const faces = new Map<string, string>();
+    await Promise.all([...byClub].map(async ([club, names]) => {
+      const found = await fsPlayersByName([...names], club, 2500).catch(() => null);
+      found?.forEach((v, k) => faces.set(`${k}|${club}`, v.photo));
+      // Last year's scorer may be at another club by now.
+      const gone = year ? [...names].filter((n) => !faces.get(`${n}|${club}`)) : [];
+      if (gone.length) await Promise.race([
+        fsPastPlayers(gone, club, (n, photo) => faces.set(`${n}|${club}`, photo)),
+        new Promise((r) => setTimeout(r, 3500)),
+      ]);
+    }));
+    for (const p of boards.flatMap((b) => b.players)) {
+      p.photo = faces.get(`${p.name}|${p.team}`) || '';
+      if (p.photo) p.nav = { ...(p.nav as any), photo: p.photo } as Nav;
+    }
+    return boards;
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** FotMob's ids for the competitions people open most, to know them by name. */
+const FMB_NAMES: Record<string, [string, string]> = {
+  47: ['Premier League', 'England'], 48: ['Championship', 'England'], 132: ['FA Cup', 'England'], 133: ['EFL Cup', 'England'],
+  87: ['LaLiga', 'Spain'], 138: ['Copa del Rey', 'Spain'], 54: ['Bundesliga', 'Germany'], 209: ['DFB Pokal', 'Germany'],
+  55: ['Serie A', 'Italy'], 141: ['Coppa Italia', 'Italy'], 53: ['Ligue 1', 'France'], 57: ['Eredivisie', 'Netherlands'],
+  61: ['Liga Portugal', 'Portugal'], 130: ['MLS', 'USA'], 268: ['Serie A', 'Brazil'],
+  42: ['Champions League', 'Europe'], 73: ['Europa League', 'Europe'], 10216: ['Conference League', 'Europe'],
+};
+
+/**
+ * The competition page without FotMob: Flashscore's season — table, results,
+ * fixtures, bracket, every past season and who won it — with ESPN's scorers.
+ * ESPN's table alone is the floor under it.
+ */
+async function backupLeague(name: string, country: string, season = ''): Promise<LeagueView | null> {
+  const slug = espnSlugFor(name, country);
+  const meta = slug ? ESPN_LEAGUE_BY_SLUG.get(slug) : undefined;
+  const path = await fsLeaguePath(name, country || meta?.country || '').catch(() => '');
+  const seasonsP: Promise<FsSeason[]> = path ? fsArchive(path).catch(() => []) : Promise.resolve([]);
+
+  const dress = (v: LeagueView, seasons: FsSeason[]): LeagueView => {
+    const winners = seasons.filter((s) => s.winner).map((s): LeagueWinner => ({
+      season: s.season, winner: s.winner, winnerId: '', runnerUp: '', runnerUpId: '', winnerLogo: s.winnerLogo,
+      winnerNav: s.winnerPath ? ({ type: 'team', id: `fst:${s.winnerPath}` } as Nav) : undefined,
+    }));
+    const all = seasons.map((s) => s.season);
+    return { ...v, winners, seasons: all, openable: all, champion: winners.find((w) => w.season === v.season) || null };
+  };
+
+  if (season) {
+    const seasons = await seasonsP;
+    const at = seasons.findIndex((s) => s.season === season);
+    if (at === 0) return backupLeague(name, country);
+    const row = seasons[at];
+    const [v, leaders] = await Promise.all([
+      row ? fsLeagueView(row.path) : null,
+      seasonYear(season) >= ESPN_FLOOR ? espnLeaders(slug, season) : [],
+    ]);
+    if (v && (v.table.length || v.groups.length || v.results.length)) {
+      return dress({ ...v, season, current: false, fixtures: [], leaders }, seasons);
+    }
+    const now = await loadBackup(name, country);
+    if (!now) return null;
+    return (await espnSeason(now, season)) || (await wikiSeason(now, season)) || summarySeason(now, season);
+  }
+
+  const [v, leaders, seasons] = await Promise.all([
+    path ? fsLeagueView(path) : null, espnLeaders(slug), seasonsP,
+  ]);
+  if (v) {
+    // Before a ball is kicked ESPN still holds last season's scorers.
+    const begun = v.results.length > 0 || [...v.table, ...v.groups.flatMap((g) => g.rows)].some((r) => r.played > 0);
+    const out = dress({ ...v, leaders: begun ? leaders : [] }, seasons);
+    if (seasons[0]) out.season = seasons[0].season;
+    if (out.table.length || out.groups.length) return out;
+    // Flashscore's page came without its table: ESPN's.
+    const e = await espnColdLeague(name, country);
+    return e ? { ...out, table: e.table, groups: e.groups } : out;
+  }
+  const e = await espnColdLeague(name, country);
+  return e ? { ...e, leaders, tableOnly: !leaders.length } : null;
+}
+
+/** backupLeague, kept for as long as FotMob is worth not asking again. */
+const backups = new Map<string, { at: number; p: Promise<LeagueView | null> }>();
+function loadBackup(name: string, country: string, season = ''): Promise<LeagueView | null> {
+  const key = `${normTeam(name)}|${normTeam(country)}|${season}`;
+  const hit = backups.get(key);
+  if (hit && Date.now() - hit.at < VIEW_MS) return hit.p;
+  const p = backupLeague(name, country, season);
+  backups.set(key, { at: Date.now(), p });
+  p.then((v) => { if (!v) backups.delete(key); }, () => backups.delete(key));
+  return p;
 }
 
 /**
@@ -1097,7 +1260,18 @@ export function tieForMatch(view: LeagueView, home: string, away: string, matchI
 
 // loading
 
-const views = new Map<string, LeagueView>();
+// A season being played goes stale: its table and fixtures were kept for as long
+// as the app stayed open, which on a phone is days.
+const viewAt = new Map<string, number>();
+const kept = new Map<string, LeagueView>();
+const views = {
+  get(key: string): LeagueView | undefined {
+    const v = kept.get(key);
+    if (v && v.current && Date.now() - (viewAt.get(key) || 0) > VIEW_MS) { kept.delete(key); return undefined; }
+    return v;
+  },
+  set(key: string, v: LeagueView) { kept.set(key, v); viewAt.set(key, Date.now()); },
+};
 
 export const cachedLeague = (navId: string, season = ''): LeagueView | undefined =>
   views.get(season ? `${navId}@${season}` : navId);
@@ -1263,23 +1437,32 @@ export async function loadLeague(navId: string, season = ''): Promise<LeagueView
   // a competition FotMob's search happened to miss does not exist.
   if (!id) {
     if (!named) return null;
-    const fallback = (await espnColdLeague(named, country)) || (await fsColdLeague(named, country));
+    const fallback = await loadBackup(named, country, season);
     if (!fallback) return null;
-    views.set(bare, fallback);
+    views.set(memo, fallback);
     return fallback;
   }
 
   const older = !!season && seasonYear(season) < FMB_FLOOR;
-  const d = await get<any>(`/leagues?id=${encodeURIComponent(id)}${season && !older ? `&season=${encodeURIComponent(season)}` : ''}`);
+  let d: any;
+  try {
+    d = await get<any>(`/leagues?id=${encodeURIComponent(id)}${season && !older ? `&season=${encodeURIComponent(season)}` : ''}`);
+  } catch (e) {
+    const known = named ? [named, country] : FMB_NAMES[id];
+    const fallback = known ? await loadBackup(known[0], known[1], season) : null;
+    if (!fallback) throw e;
+    views.set(memo, fallback);
+    return fallback;
+  }
   let view = buildLeague(id, d);
   if (!view) {
     // The directory named an id but its own record for it came back empty or
     // unparseable — rare, but the same ESPN fallback covers it rather than
     // dead-ending on a competition the search index clearly does recognise.
     if (!named) return null;
-    const fallback = await espnColdLeague(named, country);
+    const fallback = await loadBackup(named, country, season);
     if (!fallback) return null;
-    views.set(bare, fallback);
+    views.set(memo, fallback);
     return fallback;
   }
   // Older than FotMob serves: ESPN's standings carry it, table only. Older than
