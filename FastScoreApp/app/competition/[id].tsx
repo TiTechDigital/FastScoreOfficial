@@ -27,7 +27,8 @@ import { finalLabel } from '../../data/status';
 import { loadLeague, cachedLeague, divisionOfNav, type LeagueView, type LeagueMatch } from '../../data/league';
 import { liveTableFor, type LiveTable } from '../../data/table';
 import { fsStandingsFor, withFsZones, type FsStandingsGroup } from '../../data/fs';
-import { tableZoneColors, fsStyleLabel } from '../../data/zones';
+import { tableZoneColors, zoneNames } from '../../data/zones';
+import { nameInNav, shortSeason } from '../../data/look';
 import { fmbTeamLogo } from '../../data/fmb';
 import { teamNavForId, teamNavForName } from '../../data/team';
 import { leagueTier } from '../../data/tier';
@@ -254,7 +255,7 @@ export default function CompetitionScreen() {
   };
 
   if (!view) {
-    return <PageSkeleton failed={!looking} failedTitle="Couldn't load this competition" />;
+    return <PageSkeleton name={nameInNav(navId)} failed={!looking} failedTitle="Unable to load this competition" />;
   }
 
   // `shown` is null only when `view` is, and that is handled above. Aliased so
@@ -269,7 +270,7 @@ export default function CompetitionScreen() {
       <View style={styles.idRow}>
         <CompCrest size={54} radius={12} color={view.color} label={view.mono} logo={view.logo} fontSize={14} onDark />
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={styles.name} numberOfLines={2}>{view.name}</Text>
+          <Text style={styles.name} numberOfLines={2}>{view.name.replace(/ - League phase$/i, '')}</Text>
           <View style={styles.subRow}>{view.country ? <CountryFlag country={view.country} width={15} /> : null}<Text style={[styles.sub, { marginTop: 0 }]} numberOfLines={1}>{view.country}</Text></View>
         </View>
       </View>
@@ -295,12 +296,12 @@ export default function CompetitionScreen() {
           ) : null}
           {seasons.length > 1 ? (
             <Pressable style={styles.seasonBtn} onPress={() => setPicking(true)}>
-              <Text style={styles.seasonBtnTxt}>{view.season}</Text>
+              <Text style={styles.seasonBtnTxt}>{shortSeason(view.season)}</Text>
               <MaterialCommunityIcons name="chevron-down" size={15} color="#fff" />
             </Pressable>
           ) : view.season ? (
             <View style={styles.seasonFlat}>
-              <Text style={styles.seasonBtnTxt}>{view.season}</Text>
+              <Text style={styles.seasonBtnTxt}>{shortSeason(view.season)}</Text>
             </View>
           ) : null}
         </View>
@@ -358,7 +359,7 @@ export default function CompetitionScreen() {
                     setSeason(i === 0 ? '' : sName);
                   }}
                 >
-                  <Text style={[styles.seasonTxt, on && { color: t.accent, fontFamily: fonts.bold }]}>{sName}</Text>
+                  <Text style={[styles.seasonTxt, on && { color: t.accent, fontFamily: fonts.bold }]}>{shortSeason(sName)}</Text>
                   <View style={{ flex: 1 }} />
                   {champ ? (
                     <View style={styles.champRow}>
@@ -407,7 +408,6 @@ export default function CompetitionScreen() {
         </Text>
         {m.played && finalLabel(m.label).sub ? <Text style={[styles.timeSub, { color: t.mute }]}>{finalLabel(m.label).sub}</Text> : null}
       </View>
-      <View style={[styles.vRule, { backgroundColor: t.divider }]} />
       <View style={{ flex: 1, gap: 5, minWidth: 0 }}>
         {([['home', m.home, m.homeId, m.homeScore], ['away', m.away, m.awayId, m.awayScore]] as const).map(
           ([side, name, teamId, score]) => (
@@ -569,7 +569,7 @@ export default function CompetitionScreen() {
             {/* A season that can be opened says so with a chevron, the way a
                 list row does — it used to be underlined like a web link. */}
             <View style={styles.seasonCell}>
-              <Text style={[styles.season, w.season === view.season && { color: t.accent }]}>{w.season}</Text>
+              <Text style={[styles.season, w.season === view.season && { color: t.accent }]}>{shortSeason(w.season)}</Text>
               {loadable.has(w.season) && w.season !== view.season ? <MaterialCommunityIcons name="chevron-right" size={14} color={t.mute} /> : null}
             </View>
           </Pressable>
@@ -605,7 +605,7 @@ export default function CompetitionScreen() {
           with one tab reads as the limit of what is published rather than as a
           page that failed to load. */}
       {view.tableOnly ? (
-        <Text style={styles.seasonNote}>{view.current ? 'Only the table is available for this competition right now.' : `Only the final table is available for ${view.season}.`}</Text>
+        <Text style={styles.seasonNote}>{view.current ? 'Only the table is available for this competition right now.' : `Only the final table is available for ${shortSeason(view.season)}.`}</Text>
       ) : null}
       {groupsShown.length ? (
         groupsShown.map((g) => (
@@ -649,6 +649,7 @@ export default function CompetitionScreen() {
     return [...by.entries()];
   })();
   const playoffColors = tableZoneColors(playoffZones.map(([l]) => l));
+  const playoffNames = zoneNames(playoffZones.map(([l]) => l));
   const bracket = view.bracket.length ? (
     <Card style={styles.card}>
       <Bracket rounds={view.bracket} />
@@ -659,7 +660,7 @@ export default function CompetitionScreen() {
         <Card key={label} style={styles.card}>
           <View style={styles.zoneHead}>
             <View style={[styles.zoneDot, { backgroundColor: playoffColors.get(label) }]} />
-            <Text style={styles.zoneTitle}>{fsStyleLabel(label)}</Text>
+            <Text style={styles.zoneTitle}>{playoffNames.get(label) || label}</Text>
           </View>
           <Text style={styles.zoneSub}>Currently qualifying</Text>
           {rows.map((r: any, i: number) => (
@@ -791,7 +792,6 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   time: { fontSize: 13, fontFamily: fonts.rowMedium, color: t.sub, fontVariant: ['tabular-nums'] },
   timeSub: { fontSize: 10, fontFamily: fonts.rowBold, marginTop: 1 },
   dayHead: { fontSize: 12, fontFamily: fonts.semibold, color: t.mute, marginBottom: 2 },
-  vRule: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch', marginVertical: 2 },
   side: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   // 13.5, the size every other primary name on this screen uses (playerName,
   // tieName) — the fixture list was the odd one out.

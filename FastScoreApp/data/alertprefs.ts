@@ -53,7 +53,7 @@ export type AlertKind =
 export const ALERT_LABELS: { kind: AlertKind; label: string; hint: string; icon: string; color: string }[] = [
   { kind: 'goal', label: 'Goals', hint: 'Every goal, with the scorer when it is known', icon: '⚽', color: '#1F9D55' },
   { kind: 'red', label: 'Red cards', hint: 'A sending-off in a match you are watching', icon: '🟥', color: '#E0483E' },
-  { kind: 'yellow', label: 'Yellow cards', hint: 'Every booking — busy on a bad-tempered night', icon: '🟨', color: '#F5A623' },
+  { kind: 'yellow', label: 'Yellow cards', hint: 'Every booking', icon: '🟨', color: '#F5A623' },
   { kind: 'sub', label: 'Substitutions', hint: 'Who came on and who came off', icon: '🔁', color: '#4F8FF0' },
   { kind: 'lineup', label: 'Team sheets', hint: 'The confirmed eleven, about an hour before kick-off', icon: '📋', color: '#1450C4' },
   { kind: 'soon', label: 'Starting soon', hint: 'A reminder 15 minutes before kick-off', icon: '⏰', color: '#1450C4' },

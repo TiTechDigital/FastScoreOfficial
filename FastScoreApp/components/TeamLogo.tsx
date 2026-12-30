@@ -6,7 +6,7 @@ import { teamImage } from '../data/api';
 import { useCrest } from '../data/crest';
 import { nationalFlag } from '../data/fmb';
 import { useTheme } from '../store';
-import { darkBadge, noDarkBadge } from '../data/look';
+import { darkBadge, nightCrest, noDarkBadge } from '../data/look';
 import { Flag } from './ui';
 
 const urlOfSrc = (src: any): string => (typeof src === 'string' ? src : String(src?.uri || ''));
@@ -49,7 +49,7 @@ export default function TeamLogo({ id, source, name, color, label, size = 32, fo
   // that URL without anyone having checked it. Rather than dropping to a
   // monogram, the smaller file of the same badge is tried first.
   const feed = failed ? fallbackOf(chosen) : chosen;
-  const night = onDark || ring || t.dark ? darkBadge(urlOfSrc(feed)) : '';
+  const night = onDark || ring || t.dark ? nightCrest(name) || darkBadge(urlOfSrc(feed)) : '';
   const src = night ? { uri: night } : feed;
 
   // A new club in the same mounted row (list recycling) starts clean.

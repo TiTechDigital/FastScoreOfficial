@@ -82,8 +82,7 @@ export function tableZoneColors(labels: string[]): Map<string, string> {
  * "Conference League (Qualification)", "Relegation play-off" becomes
  * "Relegation - Play Offs". A label that is already Flashscore's is untouched.
  */
-export function fsStyleLabel(label: string | undefined): string | undefined {
-  if (!label) return label;
+function fsStyleLabel(label: string): string {
   let l = label.trim().replace(/\s+/g, ' ').replace(/^UEFA\s+(?=(Champions|Europa|Conference) League)/i, '');
   // Already in Flashscore's shape: "X (Qualification)", "X - Play Offs", "… (League A …)".
   if (/\(|\s-\s/.test(l)) return l;
@@ -92,4 +91,35 @@ export function fsStyleLabel(label: string | undefined): string | undefined {
   const title = base.replace(/\b([a-z])([a-z]*)/g, (w, a, rest) => (/^(of|and|the|de|la)$/i.test(w) ? w.toLowerCase() : a.toUpperCase() + rest));
   if (!qual) return title;
   return /^(promotion|relegation)$/i.test(base) ? `${title} - Play Offs` : `${title} (Qualification)`;
+}
+
+// "Promotion - Champions League (Play Offs: 1/8-finals)" is a feed's filing
+// system. What a reader calls that place is "Round of 16".
+const KO: [RegExp, string][] = [
+  [/1\/16-final/i, 'Knockout play-offs'], [/1\/8-final|round of 16/i, 'Round of 16'],
+  [/quarter-?final/i, 'Quarter-finals'], [/semi-?final/i, 'Semi-finals'],
+];
+function plain(raw: string): string {
+  const l = fsStyleLabel(raw);
+  const m = /^(Promotion|Relegation)\s*-\s*(.+?)(?:\s*\((.*?):?\s*\))?$/i.exec(l);
+  if (!m) return l.replace(/\s*\(Qualification\)$/i, ' qualifying').replace(/ - Play Offs$/i, ' play-offs');
+  const [, way, comp, stage = ''] = m;
+  const euro = /(champions|europa|conference) league|libertadores|sudamericana/i.test(comp);
+  if (/^play.?offs?$/i.test(comp)) return `${way} play-offs`;
+  const ko = KO.find(([re]) => re.test(stage))?.[1];
+  if (ko) return ko;
+  if (/qualif/i.test(stage) && euro) return `${comp} qualifying`;
+  if (euro && (!stage || /league phase|group/i.test(stage))) return comp;
+  if (/play.?off/i.test(stage) && !euro) return `${way} play-offs`;
+  if (!stage && !euro) return /^promotion$/i.test(way) ? 'Promotion' : 'Relegation';
+  return l;
+}
+/**
+ * Every zone of a table by the name a reader uses for it. Where two different
+ * places would come out as the same words, both keep the feed's own.
+ */
+export function zoneNames(labels: string[]): Map<string, string> {
+  const uniq = [...new Set(labels.filter(Boolean))];
+  const named = uniq.map((l) => plain(l));
+  return new Map(uniq.map((l, i) => [l, named.filter((n) => n === named[i]).length > 1 ? fsStyleLabel(l) : named[i]]));
 }

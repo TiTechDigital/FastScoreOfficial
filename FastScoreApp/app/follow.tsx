@@ -20,7 +20,7 @@
 // before it plays.
 
 import { useEffect, useMemo, useState } from 'react';
-import { View, Text, TextInput, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, TextInput, ScrollView, StyleSheet, Platform } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import Pressable from '../components/Pressable';
 import { Separator } from '../components/ui';
@@ -123,7 +123,7 @@ export default function Follow() {
           placeholderTextColor={t.mute}
           autoCapitalize="none"
           autoCorrect={false}
-          style={styles.input}
+          style={[styles.input, Platform.OS === 'web' && ({ outlineStyle: 'none' } as any)]}
         />
       </View>
 

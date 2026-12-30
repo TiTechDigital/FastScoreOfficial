@@ -15,6 +15,71 @@ export function darkBadge(url: string): string {
 /** A dark file that turned out not to exist: never asked for again this session. */
 export const noDarkBadge = (url: string) => { none.add(url); };
 
+// The clubs whose badge is a single near-black mark, whichever feed it came from.
+// Measured over ESPN's big leagues: these four are the only ones that vanish on a
+// dark page and have a light version published.
+const NIGHT_CREST: [RegExp, number][] = [
+  [/^tottenham( hotspur)?$/i, 367], [/^swansea( city)?$/i, 318],
+  [/^juventus( fc)?$/i, 111], [/^(hellas )?verona$/i, 119],
+];
+/** A light badge for a club by name, for dark pages. '' for everybody else. */
+export function nightCrest(name: string | undefined): string {
+  const id = NIGHT_CREST.find(([re]) => re.test(String(name || '').trim()))?.[1];
+  const url = id ? `https://a.espncdn.com/i/teamlogos/soccer/500-dark/${id}.png` : '';
+  return none.has(url) ? '' : url;
+}
+
+/** "2026/2027" as it is written everywhere in the app: "2026/27". */
+export const shortSeason = (s: string | undefined): string =>
+  String(s || '').replace(/\b(\d{4})[/-]\d{2}(\d{2})\b/g, '$1/$2');
+
+/** The name a `name:Arsenal@England` link carries, for a page still loading. */
+export const nameInNav = (id: string): string | undefined => /^name:([^@#]+)/.exec(id)?.[1].trim() || undefined;
+
+// Win, draw and loss are one set of colours on every page.
+const RESULT: Record<string, string> = { W: '#21B866', D: '#8C99AC', L: '#E0393E' };
+export const resultColor = (r: string, other: string): string => RESULT[r] || other;
+
+// Clubs whose full name is only ever cut off in a table, by the name papers and
+// scoreboards use instead. A cut name can be two clubs ("Manchester …").
+const SHORT_CLUB: Record<string, string> = {
+  'manchester united': 'Man United', 'manchester utd': 'Man United', 'manchester city': 'Man City',
+  'nottingham forest': "Nott'm Forest", 'nottingham': "Nott'm Forest", 'wolverhampton': 'Wolves',
+  'wolverhampton wanderers': 'Wolves', 'tottenham hotspur': 'Tottenham', 'brighton & hove albion': 'Brighton',
+  'west ham united': 'West Ham', 'newcastle united': 'Newcastle', 'crystal palace': 'Crystal Palace',
+  'sheffield united': 'Sheff United', 'sheffield utd': 'Sheff United', 'sheffield wednesday': 'Sheff Wed',
+  'west bromwich albion': 'West Brom', 'queens park rangers': 'QPR', 'preston north end': 'Preston',
+  'bayern munich': 'Bayern', 'bayern münchen': 'Bayern', 'bayer leverkusen': 'Leverkusen',
+  'borussia dortmund': 'Dortmund', 'borussia mönchengladbach': "M'gladbach", 'b. monchengladbach': "M'gladbach",
+  'eintracht frankfurt': 'Frankfurt', 'union berlin': 'Union Berlin', 'werder bremen': 'Bremen',
+  'atletico madrid': 'Atlético', 'atlético madrid': 'Atlético', 'athletic bilbao': 'Athletic Club',
+  'shakhtar donetsk': 'Shakhtar', 'slovan bratislava': 'Slovan', 'paris saint-germain': 'PSG',
+  'club brugge kv': 'Club Brugge', 'club brugge': 'Brugge', 'sporting cp': 'Sporting', 'olympiacos piraeus': 'Olympiacos',
+  'psv eindhoven': 'PSV', 'red star belgrade': 'Red Star', 'crvena zvezda': 'Red Star', 'royale union sg': 'Union SG',
+  'kairat almaty': 'Kairat', 'bodo/glimt': 'Bodø/Glimt',
+};
+/** The name to print where there is room for about twelve letters. */
+export const tableName = (name: string, short?: string): string =>
+  name.length <= 12 ? name : SHORT_CLUB[name.toLowerCase()] || short || name.replace(/\s+(FC|SC|CF|AFC|FK|KV|SK|AC)$/, '');
+
+// The ten competitions everybody knows, by FotMob's id for them. Flashscore's own
+// badge for a league is a small file on a white square, or dark purple.
+const LEAGUE_ID: [RegExp, number][] = [
+  [/^england\|premier league$/, 47], [/^england\|championship$/, 48],
+  [/^spain\|(la ?liga|primera divisi[oó]n)$/, 87], [/^germany\|bundesliga$/, 54],
+  [/^italy\|serie a$/, 55], [/^france\|ligue 1$/, 53], [/^netherlands\|eredivisie$/, 57],
+  [/^portugal\|(liga portugal|primeira liga)$/, 61],
+  [/^(europe|international|world|)\|(uefa )?champions league$/, 42],
+  [/^(europe|international|world|)\|(uefa )?europa league$/, 73],
+  [/^(europe|international|world|)\|(uefa )?(europa )?conference league$/, 10216],
+];
+/** A clean badge for one of the big competitions, else the one the feed gave. */
+export function leagueBadge(name: string, country: string, feed = ''): string {
+  const key = `${(country || '').trim().toLowerCase()}|${(name || '').split(' - ')[0].trim().toLowerCase()}`;
+  const id = LEAGUE_ID.find(([re]) => re.test(key))?.[1];
+  return id ? `https://images.fotmob.com/image_resources/logo/leaguelogo/${id}.png` : feed;
+}
+
 type HSL = { h: number; s: number; l: number };
 const rgbOf = (hex: string): number[] | null => {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');

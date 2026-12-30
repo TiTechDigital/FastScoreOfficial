@@ -30,9 +30,9 @@ type House = {
 // often misses — starring, favourites, notifications, search.
 const HOUSE: House[] = [
   { icon: 'star', title: 'Never miss a goal', body: 'Star a match to get its goals and final score as they happen.', cta: 'Pick matches', href: '/search' },
-  { icon: 'heart', title: 'Your teams, up top', body: 'Follow your clubs and leagues — their fixtures lead every day.', cta: 'Add favourites', href: '/follow' },
+  { icon: 'heart', title: 'Your teams, up top', body: 'Follow your clubs and their fixtures come first every day.', cta: 'Add favourites', href: '/follow' },
   { icon: 'bell-ring', title: 'Goal alerts', body: 'Turn on notifications for the sides you follow.', cta: 'Set up alerts', href: { pathname: '/settings', params: { open: 'notifications' } } as any },
-  { icon: 'magnify', title: 'Find any match', body: 'Thousands of games a day across every league — search for one.', cta: 'Search', href: '/search' },
+  { icon: 'magnify', title: 'Find any match', body: 'Thousands of games a day across every league.', cta: 'Search', href: '/search' },
 ];
 
 // Rotates per mount so the same card is not on screen twice in one feed.

@@ -25,15 +25,10 @@ const metaOf = (s: NewsStory) => ours(s)
 
 function Picture({ uri, style, t }: { uri: string; style: any; t: Theme }) {
   const [dead, setDead] = useState(false);
-  if (!uri || dead) {
-    // No picture: a plain panel in the accent, rather than a broken image.
-    return (
-      <View style={[style, { backgroundColor: t.surface, alignItems: 'center', justifyContent: 'center' }]}>
-        <MaterialCommunityIcons name="newspaper-variant-outline" size={22} color={t.mute} />
-      </View>
-    );
-  }
-  return <Image source={{ uri }} style={style} contentFit="cover" onError={() => setDead(true)} />;
+  // Half the outlets' feeds carry no picture. Those stories are a headline and
+  // nothing else: a column of grey boxes with an icon in them is a template.
+  if (!uri || dead) return null;
+  return <Image source={{ uri }} style={[style, { backgroundColor: t.surface }]} contentFit="cover" onError={() => setDead(true)} />;
 }
 
 function LiveTag({ styles }: { styles: ReturnType<typeof makeStyles> }) {
@@ -60,7 +55,11 @@ export default function News() {
     try { await refresh(); } finally { setPulling(false); }
   };
 
-  const [lead, ...rest] = stories;
+  // The big card is for a picture, so it goes to the first story near the top
+  // that has one; everything else keeps its order.
+  const withArt = stories.slice(0, 8).findIndex((s) => !!s.image || ours(s));
+  const lead = stories[Math.max(0, withArt)];
+  const rest = stories.filter((s) => s !== lead);
 
   return (
     <View style={styles.root}>

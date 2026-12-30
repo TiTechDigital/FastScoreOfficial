@@ -54,7 +54,7 @@ export default function RefereeScreen() {
     return () => { on = false; };
   }, [r?.id, r?.leagueId]);
 
-  if (!r) return <PageSkeleton failed={failed} failedTitle="No details for this referee" empty={{ icon: 'whistle-outline', sub: 'Stats appear once this referee has matches on record.' }} onRetry={() => setRetry((n) => n + 1)} />;
+  if (!r) return <PageSkeleton name={p.name ? String(p.name) : undefined} failed={failed} failedTitle="No details for this referee" empty={{ icon: 'whistle-outline', sub: 'Stats appear once this referee has matches on record.' }} onRetry={() => setRetry((n) => n + 1)} />;
 
   const reading = !!(r.id && r.leagueId) && !season;
   const thisSeason = !!season?.stats.length;
@@ -78,12 +78,11 @@ export default function RefereeScreen() {
               )}
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={styles.eyebrow}>Referee</Text>
               <Text style={styles.name} numberOfLines={2}>{r.name}</Text>
               <View style={styles.metaRow}>
                 {r.flag ? <Flag uri={r.flag} width={16} height={11} /> : null}
                 <Text style={styles.meta} numberOfLines={1}>
-                  {[r.country, r.born ? `${new Date().getFullYear() - r.born} years` : ''].filter(Boolean).join('  ·  ')}
+                  {['Referee', r.country, r.born ? `${new Date().getFullYear() - r.born} yrs` : ''].filter(Boolean).join('  ·  ')}
                 </Text>
               </View>
             </View>
@@ -141,7 +140,7 @@ export default function RefereeScreen() {
                     <Text style={styles.cmpVal}>{s.value}</Text>
                   </View>
                   <View style={styles.track}>
-                    <View style={[styles.fill, { width: `${Math.max(4, Math.min(100, s.fill || 0))}%`, backgroundColor: s.above == null ? t.mute : s.above ? RED : '#21B866' }]} />
+                    <View style={[styles.fill, { width: `${Math.max(4, Math.min(100, s.fill || 0))}%`, backgroundColor: t.accent }]} />
                     <View style={styles.mid} />
                   </View>
                   <Text style={styles.cmpSub}>{s.above == null ? `In line with the league average of ${s.avg}` : `${s.above ? 'Above' : 'Below'} the league average of ${s.avg}`}</Text>
@@ -192,7 +191,6 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   idRow: { flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 12 },
   faceWrap: { width: 74, height: 74 },
   whistle: { width: 74, height: 74, borderRadius: 37, backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center' },
-  eyebrow: { color: 'rgba(255,255,255,0.6)', fontSize: 11, fontFamily: fonts.semibold },
   name: { color: '#fff', fontSize: 22, lineHeight: 27, fontFamily: fonts.bold, letterSpacing: -0.3, marginTop: 2 },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
   meta: { color: 'rgba(255,255,255,0.8)', fontSize: 13, fontFamily: fonts.medium, flexShrink: 1 },
@@ -208,8 +206,8 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   cmpHead: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 },
   cmpLbl: { color: t.text, fontSize: 14, fontFamily: fonts.semibold },
   cmpVal: { color: t.text, fontSize: 15, fontFamily: fonts.rowBold, fontVariant: ['tabular-nums'] },
-  track: { height: 8, borderRadius: 4, backgroundColor: t.surface, overflow: 'hidden' },
-  fill: { height: '100%', borderRadius: 4 },
+  track: { height: 4, borderRadius: 2, backgroundColor: t.surface, overflow: 'hidden' },
+  fill: { height: '100%', borderRadius: 2 },
   mid: { position: 'absolute', left: '50%', top: -2, bottom: -2, width: 2, backgroundColor: t.mute, opacity: 0.6 },
   cmpSub: { color: t.mute, fontSize: 12, fontFamily: fonts.medium, marginTop: 6 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.surface },

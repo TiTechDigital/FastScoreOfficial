@@ -888,9 +888,10 @@ export async function searchTeams(term: string): Promise<TeamHit[]> {
   const terms = [q];
   const bare = searchName(q);
   if (bare && bare !== q) terms.push(bare);
+  let answered = false;
   for (const t of terms) {
     let groups: any;
-    try { groups = await get<any>(`/search/suggest?term=${encodeURIComponent(t)}`); } catch { continue; }
+    try { groups = await get<any>(`/search/suggest?term=${encodeURIComponent(t)}`); answered = true; } catch { continue; }
     for (const g of groups || []) {
       for (const x of g?.suggestions || []) {
         if (x?.type !== 'team' || !x.id) continue;
@@ -908,6 +909,8 @@ export async function searchTeams(term: string): Promise<TeamHit[]> {
     }
     if (out.length) break;
   }
+  // No answer is not "no such club": the search page says which it was.
+  if (!answered) throw new Error('search unavailable');
   return out.slice(0, 20);
 }
 
@@ -1008,13 +1011,21 @@ async function fsTeamView(path: string): Promise<TeamView | null> {
   const results = c.results.map(fixture).sort((a, b) => b.at - a.at);
   const fixtures = c.fixtures.map(fixture).filter((f) => !f.played).sort((a, b) => a.at - b.at);
   const rows = c.league?.table?.rows || [];
+  // The table's feed has names only; the club has played, or will play, nearly
+  // every side in it, and those fixtures carry the badges.
+  const badges = new Map<string, string>([[normTeam(c.name), c.logo]]);
+  for (const r of [...c.results, ...c.fixtures]) {
+    for (const [n, l] of [[r.homeName, r.homeLogo], [r.awayName, r.awayLogo]] as [string, any][]) {
+      if (l?.uri && !badges.has(normTeam(n))) badges.set(normTeam(n), l.uri);
+    }
+  }
   const table: TableRowVM[] = rows.map((r) => {
     const me = matchScore(r.name, c.name) > 0;
     return {
       pos: r.pos, name: r.name, color: colorFor(r.name), played: r.played, w: r.w, l: r.l,
       gd: `${r.gf - r.ga > 0 ? '+' : ''}${r.gf - r.ga}`, pts: r.pts,
       zone: r.zone?.color || 'transparent', zoneLabel: r.zone?.label || undefined,
-      form: [], highlight: me,
+      form: [], highlight: me, logo: badges.get(normTeam(r.name)) || undefined,
       nav: me ? ({ type: 'team', id: `fst:${c.path}` } as Nav) : teamNavForName(r.name, 'senior', c.country),
     };
   });

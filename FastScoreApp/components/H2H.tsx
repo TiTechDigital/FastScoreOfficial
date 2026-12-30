@@ -9,6 +9,7 @@ import { useMemo, useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import Pressable from './Pressable';
 import { Card, go } from './ui';
+import { resultColor } from '../data/look';
 import TeamLogo from './TeamLogo';
 import { colorFor, mono } from '../data/espn';
 import { findMatch } from '../data/fmb';
@@ -36,7 +37,7 @@ const dateOf = (at: number) => {
 };
 
 function Row({ m, last, badge: showBadge, t, styles }: { m: FsH2HMatch; last: boolean; badge: boolean; t: Theme; styles: ReturnType<typeof makeStyles> }) {
-  const badge = m.result === 'W' ? t.green : m.result === 'L' ? t.red : t.amber;
+  const badge = resultColor(m.result, t.mute);
   const Side = ({ name, logo, score, won }: { name: string; logo: string; score: number; won: boolean }) => (
     <View style={styles.side}>
       <TeamLogo source={logo ? { uri: logo } : undefined} name={name} color={colorFor(name)} label={mono(name)} size={16} fontSize={7} />
@@ -48,7 +49,7 @@ function Row({ m, last, badge: showBadge, t, styles }: { m: FsH2HMatch; last: bo
     <Pressable onPress={() => open(m)} style={[styles.row, !last && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.divider }]}>
       <View style={styles.when}>
         <Text style={styles.date}>{dateOf(m.at)}</Text>
-        <Text style={styles.comp} numberOfLines={1}>{m.comp}</Text>
+        <Text style={styles.comp} numberOfLines={2}>{m.comp}</Text>
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 5 }}>
         <Side name={m.home} logo={m.homeLogo} score={m.homeScore} won={m.winner === 'home'} />
@@ -164,7 +165,7 @@ const makeStyles = (t: Theme) => StyleSheet.create({
 
   listTitle: { fontSize: 14, color: t.text, letterSpacing: -0.1, fontFamily: fonts.bold, marginBottom: 2 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10 },
-  when: { width: 62 },
+  when: { width: 74 },
   date: { fontSize: 12, color: t.sub, fontFamily: fonts.medium, fontVariant: ['tabular-nums'] },
   comp: { fontSize: 10, color: t.mute, fontFamily: fonts.regular, marginTop: 2 },
   side: { flexDirection: 'row', alignItems: 'center', gap: 7 },

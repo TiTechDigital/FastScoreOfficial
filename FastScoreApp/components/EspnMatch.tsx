@@ -50,7 +50,7 @@ import { toggle as hapticToggle } from '../data/haptics';
 import type { Sec } from '../data/espn';
 import type { Nav } from '../data/nav';
 import type { TableRowVM, TimelineRow } from '../data/logic';
-import { sideColors } from '../data/look';
+import { sideColors, shortSeason } from '../data/look';
 import { useTheme } from '../store';
 import { fonts } from '../theme';
 import type { Theme } from '../theme/theme';
@@ -107,9 +107,19 @@ function SubTag({ on, min }: { on: boolean; min?: number | string | null }) {
   );
 }
 
+// What a line of commentary is about, for the few lines people scan for. A
+// hundred rows in one grey hid the goals among the throw-ins.
+function ComMark({ text, goal, t }: { text: string; goal: boolean; t: Theme }) {
+  if (goal) return <MaterialCommunityIcons name="soccer" size={16} color={t.text} />;
+  const colour = /\bred card\b|second yellow/i.test(text) ? '#E0393E' : /\byellow card\b/i.test(text) ? '#D9A400' : '';
+  if (colour) return <View style={{ width: 10, height: 14, borderRadius: 2, backgroundColor: colour }} />;
+  if (/^substitution/i.test(text)) return <MaterialCommunityIcons name="swap-vertical" size={16} color={t.mute} />;
+  return null;
+}
+
 // The substitution face. Exactly the height of the line it sits on, so adding it
 // changed no row height on the card.
-const FACE = 18;
+const FACE = 24;
 
 // A face on a substitution line, with the direction of the change badged onto it.
 //
@@ -136,7 +146,7 @@ function SubFace({ on, photo, photoAlt, crest, color }: {
 
 const subFaceStyles = StyleSheet.create({
   dir: {
-    position: 'absolute', top: -4, left: -5, width: 13, height: 13, borderRadius: 6.5,
+    position: 'absolute', bottom: -3, right: -4, width: 13, height: 13, borderRadius: 6.5,
     alignItems: 'center', justifyContent: 'center', borderWidth: 1.5,
   },
   arrow: { color: '#fff', fontSize: 10, lineHeight: 10 },
@@ -1199,7 +1209,7 @@ export default function EspnMatch({ id }: { id: string }) {
   });
 
   if (!v) {
-    return <PageSkeleton variant="match" failed={err} failedTitle="Couldn't load this match" onRetry={() => { setErr(false); reload.current?.(); }} />;
+    return <PageSkeleton variant="match" failed={err} failedTitle="Unable to load this match" onRetry={() => { setErr(false); reload.current?.(); }} />;
   }
 
   // A fixture whose own three providers all published no crest still gets one if
@@ -2065,7 +2075,7 @@ export default function EspnMatch({ id }: { id: string }) {
                 ) : null}
                 {v.statGroups.map((grp, gi) => (
                   <Card key={gi} style={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 16 }}>
-                    <SectionLabel style={{ marginBottom: 12 }}>{grp.title}</SectionLabel>
+                    <SectionLabel style={{ marginBottom: 12 }}>{grp.title.replace(/\bDefense\b/, 'Defence')}</SectionLabel>
                     <View style={{ gap: 13 }}>
                       {grp.rows.map((row, ri) => (
                         <View key={ri}>
@@ -2207,7 +2217,7 @@ export default function EspnMatch({ id }: { id: string }) {
                                             150pt wide and a name needs all of it
                                             it can get. The direction is badged
                                             onto the face instead. */}
-                                        <SubFace on photo={on.photo} photoAlt={on.photoAlt} crest={on.clubCrest} color={team.color} />
+                                        <SubFace on photo={on.photo} photoAlt={on.photoAlt} crest={on.clubCrest} color={isHome ? tint.home : tint.away} />
                                         <Text style={[styles.subOn, end]} numberOfLines={1}>{s.on}</Text>
                                         {/* Both of these belong to the man who came
                                             on, so they sit against his name rather
@@ -2221,7 +2231,7 @@ export default function EspnMatch({ id }: { id: string }) {
                                         style={[styles.subLine, rev]}
                                         onPress={() => openPlayer(playerNav(s.off, isHome, off), isHome, off)}
                                       >
-                                        <SubFace on={false} photo={off.photo} photoAlt={off.photoAlt} crest={off.clubCrest} color={team.color} />
+                                        <SubFace on={false} photo={off.photo} photoAlt={off.photoAlt} crest={off.clubCrest} color={isHome ? tint.home : tint.away} />
                                         <Text style={[styles.subOff, end]} numberOfLines={1}>{s.off}</Text>
                                         <Marks goals={off.goals} assists={off.assists} ownGoals={ownGoalsOf(s.off, isHome)} />
                                         {/* The man going off has a rating too, and
@@ -2259,7 +2269,7 @@ export default function EspnMatch({ id }: { id: string }) {
                         separate that growth would push every player below it out
                         of step with the other team. Paired, the two halves of a
                         row always start on the same line whatever the surname. */}
-                    <View style={{ gap: 9 }}>
+                    <View style={{ gap: 2 }}>
                       <View style={styles.lineupGrid}>
                         {([true, false] as const).map((isHome) => {
                           const team = isHome ? v.home : v.away;
@@ -2288,7 +2298,7 @@ export default function EspnMatch({ id }: { id: string }) {
                                 {p ? (
                                   <Pressable style={[styles.lineupRow, rev]} onPress={() => openPlayer(p.nav, isHome, p)}>
                                     <Text style={[styles.lineupNum, end]}>{p.num}</Text>
-                                    <BenchFace photo={p.photo} photoAlt={p.photoAlt} flag={p.flag} crest={p.clubCrest} color={team.color} size={24} />
+                                    <BenchFace photo={p.photo} photoAlt={p.photoAlt} flag={p.flag} crest={p.clubCrest} color={isHome ? tint.home : tint.away} size={24} />
                                     {/* One line at the card's own size: wrapping
                                         would make this row taller than the rest
                                         and step the two columns apart. */}
@@ -2301,10 +2311,14 @@ export default function EspnMatch({ id }: { id: string }) {
                                         No rating chip here on purpose: it was
                                         taking the width a long surname needs, and
                                         the ratings are on the pitch above. */}
+                                    <View style={[styles.lineupNameCol, !isHome && { alignItems: 'flex-end' }]}>
                                     <View style={[styles.lineupNameWrap, rev]}>
                                       <Text style={[styles.lineupName, end]} numberOfLines={1}>{p.name}</Text>
                                       <Marks goals={p.goals} assists={p.assists} ownGoals={ownGoalsOf(p.name, isHome)} />
-                                      {p.subOff ? <SubTag on={false} min={p.subMin} /> : null}
+                                    </View>
+                                    {/* Under the name, not after it: beside it
+                                        the minute cost half the surname. */}
+                                    {p.subOff ? <SubTag on={false} min={p.subMin} /> : null}
                                     </View>
                                   </Pressable>
                                 ) : null}
@@ -2401,7 +2415,10 @@ export default function EspnMatch({ id }: { id: string }) {
                     // only readable at full size.
                     <View key={i} style={[styles.comItem, i === commentary.length - 1 && { borderBottomWidth: 0 }]}>
                       <View style={styles.comLine}>
-                        <Text style={styles.comMin}>{c.minute}</Text>
+                        <View style={styles.comMinCol}>
+                          {/^\d/.test(c.minute) ? <Text style={styles.comMin}>{c.minute.replace(/'/g, '′')}</Text> : null}
+                          <ComMark text={c.text} goal={c.isGoal} t={t} />
+                        </View>
                         <Text style={[styles.comTxt, c.isGoal && { fontFamily: fonts.semibold, color: t.text }]}>{c.text}</Text>
                       </View>
                       {card ? <GoalDetail shot={shot} goal={buildUp} assist={shot ? faces?.assists?.[`${shot.min}|${shot.isHome ? 'h' : 'a'}`] : null} color={(buildUp?.isHome ?? shot?.isHome) ? v.home.color : v.away.color} /> : null}
@@ -2418,7 +2435,7 @@ export default function EspnMatch({ id }: { id: string }) {
                     // question someone opens this tab asking.
                     <View style={{ gap: 10 }}>
                       <Text style={styles.tableGroup}>
-                        {`${seasonLeague?.name || v.leagueName} · ${seasonLeague?.season || ''}`.trim()}
+                        {`${seasonLeague?.name || v.leagueName} · ${shortSeason(seasonLeague?.season)}`.trim()}
                       </Text>
                       <Bracket rounds={seasonLeague!.bracket} focus={inBracket.round} />
                     </View>
@@ -2428,7 +2445,7 @@ export default function EspnMatch({ id }: { id: string }) {
                     // not in that division.
                     <View style={{ gap: 10 }}>
                       <Text style={styles.tableGroup}>
-                        {`${seasonLeague!.name} · ${seasonLeague!.season} final table`}
+                        {`${seasonLeague!.name} · ${shortSeason(seasonLeague!.season)} final table`}
                       </Text>
                       {seasonLeague!.groups.length
                         ? seasonLeague!.groups.map((g) => (
@@ -2575,11 +2592,11 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   // The same pill the leg badge uses on the header — rounded rect, tight padding,
   // tabular figures — so a minute and a formation read as the same kind of label
   // wherever they appear. Solid colour rather than the header's translucent white,
-  // because these sit on a light card: red for coming off and for the formation,
-  // green kept for coming on so the direction is still readable at a glance.
+  // because these sit on a light card: red for coming off, green for coming on.
+  // The formation is neither, so it is plain text.
   benchSubOn: { fontSize: 11, fontFamily: fonts.bold, color: '#fff', backgroundColor: t.green, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 5, overflow: 'hidden', fontVariant: ['tabular-nums'] },
   benchSubOff: { fontSize: 11, fontFamily: fonts.bold, color: '#fff', backgroundColor: t.red, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 5, overflow: 'hidden', fontVariant: ['tabular-nums'] },
-  lineupForm: { fontSize: 11, color: '#fff', backgroundColor: t.red, fontFamily: fonts.bold, paddingHorizontal: 7, paddingVertical: 2.5, borderRadius: 5, overflow: 'hidden' },
+  lineupForm: { fontSize: 13, color: t.mute, fontFamily: fonts.regular, fontVariant: ['tabular-nums'] },
   // Tighter than the bench row on every fixed part — number, face, gaps — because
   // this column is half the card wide and the name is the part that has to fit.
   lineupGrid: { flexDirection: 'row', gap: 10 },
@@ -2588,14 +2605,15 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   lineupCell: { flex: 1, minWidth: 0 },
   // Height of the face badge, fixed: every row in both cards is the same height
   // so the two columns stay line-for-line whatever a name does.
-  lineupRow: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 24 },
+  lineupRow: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 36 },
   // The shirt number was set larger than the player wearing it. It is a lookup
   // key, not the content: dropped a point, which also hands the width back to
   // the name in a column this narrow.
   lineupNum: { width: 18, fontFamily: fonts.rowMedium, fontSize: 12, lineHeight: 15, color: t.mute, fontVariant: ['tabular-nums'], includeFontPadding: false },
   // The name takes the row's leftover width, the text inside it only as much as
   // it needs — that is what keeps the marks against the end of the surname.
-  lineupNameWrap: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 5 },
+  lineupNameCol: { flex: 1, minWidth: 0, justifyContent: 'center' },
+  lineupNameWrap: { maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 5 },
   // 13.5 rather than the 14 the bench rows use: these sit two to a row, and a
   // full point more truncates surnames that fit today.
   lineupName: { flexShrink: 1, minWidth: 0, fontSize: 14, lineHeight: 16, color: t.text, fontFamily: fonts.medium },
@@ -2611,14 +2629,15 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   subCellHead: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 16 },
   subMinTxt: { fontFamily: fonts.rowBold, fontSize: 13, lineHeight: 15, color: t.sub, fontVariant: ['tabular-nums'], includeFontPadding: false },
   subNone: { fontSize: 13, color: t.mute, fontFamily: fonts.regular, paddingVertical: 8 },
-  subLine: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 18 },
+  subLine: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 28 },
   subOn: { fontSize: 13, fontFamily: fonts.semibold, color: t.text, flexShrink: 1 },
   subOff: { fontSize: 13, fontFamily: fonts.regular, color: t.mute, flexShrink: 1 },
   // commentary
   comRow: { flexDirection: 'row', gap: 10, paddingVertical: 9, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.surface },
   comItem: { paddingVertical: 9, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.surface },
   comLine: { flexDirection: 'row', gap: 10 },
-  comMin: { width: 42, fontFamily: fonts.rowBold, fontSize: 13, lineHeight: 15, color: t.accent, fontVariant: ['tabular-nums'], includeFontPadding: false },
+  comMinCol: { width: 46, gap: 5, alignItems: 'flex-start' },
+  comMin: { fontFamily: fonts.rowBold, fontSize: 13, lineHeight: 18, color: t.sub, fontVariant: ['tabular-nums'], includeFontPadding: false },
   comTxt: { flex: 1, fontSize: 13, color: t.sub, fontFamily: fonts.regular, lineHeight: 18 },
 });
 

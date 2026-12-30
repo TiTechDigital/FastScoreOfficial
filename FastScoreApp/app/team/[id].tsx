@@ -22,6 +22,8 @@ import { useLocalSearchParams } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { BackButton, UnderlineTabs } from '../../components/detail';
 import { Card, SectionLabel, FormBadge, RatingChip, CountryFlag, BenchFace, go } from '../../components/ui';
+import IconButton from '../../components/IconButton';
+import { nameInNav, resultColor, shortSeason } from '../../data/look';
 import TeamLogo from '../../components/TeamLogo';
 import TrophyLogo from '../../components/TrophyLogo';
 import StandingsTable from '../../components/StandingsTable';
@@ -284,6 +286,9 @@ export default function TeamScreen() {
       <View style={styles.root}>
         <View style={{ paddingTop: insets.top + 4, paddingHorizontal: 16, paddingBottom: 18, backgroundColor: t.header }}>
           <BackButton />
+          {nameInNav(navId) ? (
+            <Text style={[styles.name, { marginTop: 12 }]} numberOfLines={2}>{nameInNav(navId)}</Text>
+          ) : looking ? (
           <View style={styles.skelHead}>
             <View style={styles.skelCrest} />
             <View style={{ gap: 8 }}>
@@ -291,14 +296,15 @@ export default function TeamScreen() {
               <View style={[styles.skelBar, { width: 90, height: 11 }]} />
             </View>
           </View>
+          ) : null}
         </View>
         {looking ? (
           <View style={{ padding: 14 }}><SkeletonRows count={8} /></View>
         ) : (
           <View style={styles.state}>
-            <MaterialCommunityIcons name={failed === 'error' ? 'wifi-off' : 'shield-outline'} size={36} color={t.mute} />
-            <Text style={styles.stateTitle}>{failed === 'error' ? "Couldn't load this team" : 'No team profile'}</Text>
-            <Text style={styles.stateSub}>{failed === 'error' ? 'Check your connection and try again.' : "We don't have details for this club yet."}</Text>
+            <MaterialCommunityIcons name={failed === 'error' ? 'cloud-off-outline' : 'shield-outline'} size={36} color={t.mute} />
+            <Text style={styles.stateTitle}>{failed === 'error' ? 'Unable to load this team' : 'No team profile'}</Text>
+            <Text style={styles.stateSub}>{failed === 'error' ? "The data source isn't answering right now." : 'There are no details for this club yet.'}</Text>
             {failed === 'error' ? (
               <Pressable onPress={reload} style={[styles.retry, { backgroundColor: t.accent }]}>
                 <Text style={[styles.retryTxt, { color: t.onAccent }]}>Try again</Text>
@@ -320,9 +326,9 @@ export default function TeamScreen() {
         <Text style={styles.eyebrow}>
           {tierLabel(rowTier(view.name, view.leagueName), view.name) || ''}
         </Text>
-        <Pressable onPress={() => { hapticToggle(!fav); toggleFollow(view.name, view.crest, view.country, rowTier(view.name, view.leagueName)); }} hitSlop={10} accessibilityRole="button" accessibilityLabel={fav ? 'Unfollow team' : 'Follow team'}>
-          <MaterialCommunityIcons name={fav ? 'star' : 'star-outline'} size={22} color={fav ? t.amber : 'rgba(255,255,255,0.75)'} />
-        </Pressable>
+        <IconButton style={{ marginRight: -10 }} onPress={() => { hapticToggle(!fav); toggleFollow(view.name, view.crest, view.country, rowTier(view.name, view.leagueName)); }} accessibilityLabel={fav ? 'Unfollow team' : 'Follow team'}>
+          <MaterialCommunityIcons name={fav ? 'star' : 'star-outline'} size={26} color={fav ? t.amber : '#fff'} />
+        </IconButton>
       </View>
       <View style={styles.idRow}>
         <View style={styles.crest}>
@@ -391,7 +397,7 @@ export default function TeamScreen() {
     const d = new Date(f.at);
     return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   };
-  const resultBg = (r: string) => (r === 'W' ? '#21B866' : r === 'L' ? '#E0393E' : r === 'D' ? '#8C99AC' : t.surface);
+  const resultBg = (r: string) => resultColor(r, t.surface);
   const fixtureRow = (f: TeamFixture, i: number, last: boolean) => {
     const d = f.at ? new Date(f.at) : null;
     const sc = ourScore(f);
@@ -411,7 +417,7 @@ export default function TeamScreen() {
         />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={styles.mOpp} numberOfLines={1}>{f.opponent}</Text>
-          <Text style={styles.mSub} numberOfLines={1}>{[f.competition, f.home ? 'Home' : 'Away'].filter(Boolean).join(' · ')}</Text>
+          <Text style={styles.mSub} numberOfLines={1}>{[f.home ? 'Home' : 'Away', f.competition.replace(/ - League phase$/i, '')].filter(Boolean).join(' · ')}</Text>
         </View>
         {f.score ? (
           <View style={{ alignItems: 'center' }}>
@@ -446,8 +452,8 @@ export default function TeamScreen() {
             </View>
           )).reduce((acc: any[], el, k) => (k === 0 ? [el] : [...acc, (
             <View key="mid" style={styles.nextMid}>
-              <Text style={[styles.nextTime, f.live && { color: t.live }]}>{f.live ? 'LIVE' : kickoff(f)}</Text>
-              <Text style={styles.nextWhen}>{when}</Text>
+              <Text style={[styles.nextTime, f.live && { color: t.live }]}>{f.live ? (f.score ? f.score.replace(/\s*-\s*/, '–') : 'Live') : kickoff(f)}</Text>
+              <Text style={[styles.nextWhen, f.live && { color: t.live }]}>{f.live ? 'Live' : when}</Text>
             </View>
           ), el]), [])}
         </View>
@@ -460,7 +466,7 @@ export default function TeamScreen() {
     <>
       {view.next ? (
         <Card style={styles.card}>
-          <SectionLabel style={{ marginBottom: 10 }}>Next match</SectionLabel>
+          <SectionLabel style={{ marginBottom: 10 }}>{view.next.live ? 'Playing now' : 'Next match'}</SectionLabel>
           {nextCard(view.next)}
         </Card>
       ) : null}
@@ -501,6 +507,7 @@ export default function TeamScreen() {
               label="Coach"
               value={view.coach}
               photo={view.coachPhoto}
+              last={!view.venue && !view.venueCapacity}
               onPress={coachId ? () => go({ type: 'coach', id: coachId, name: view.coach }) : undefined}
             />
           ) : null}
@@ -545,7 +552,6 @@ export default function TeamScreen() {
             disabled={!coachId}
             onPress={() => go({ type: 'coach', id: coachId, name: view.coach })}
           >
-            <Text style={styles.shirt}>{' '}</Text>
             <BenchFace photo={view.coachPhoto} color={view.color || t.accent} size={34} />
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={styles.oppName} numberOfLines={1}>{view.coach}</Text>
@@ -693,8 +699,6 @@ const ordinal = (n: number): string => {
   const v = n % 100;
   return `${n}${v >= 11 && v <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
 };
-// "2026/2027" → "2026/27"; a calendar season stays as it is.
-const shortSeason = (s: string): string => String(s || '').replace(/^(\d{4})\/\d{2}(\d{2})$/, '$1/$2');
 
 // One cell of the standing strip under the club's name: the number, and what it
 // is under it — divided from its neighbour by a hairline, not boxed.
@@ -736,7 +740,7 @@ function Chip({ icon, count }: { icon: any; count: number }) {
   return (
     <View style={styles.chip}>
       <MaterialCommunityIcons name={icon} size={11} color={t.text} />
-      {count > 1 ? <Text style={styles.chipTxt}>{count}</Text> : null}
+      <Text style={styles.chipTxt}>{count}</Text>
     </View>
   );
 }

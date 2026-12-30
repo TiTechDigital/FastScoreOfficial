@@ -31,7 +31,7 @@
 
 import { normTeam, matchScore, searchName, localised, clubNameScore } from './bzz';
 import { rowTier, teamTier, type Tier } from './tier';
-import { flagForCountry } from './fmb';
+import { flagForCountry, nationalFlag } from './fmb';
 import { fsPlayer, fsSearchPlayer, fsYmd, type FsPlayer } from './fs';
 import type { Nav } from './nav';
 import { TM_BASES, USE_TRANSFERMARKT, FMB_DATA, ESPN_WEB_BASE } from './config';
@@ -40,7 +40,7 @@ const FMB = FMB_DATA;
 const PHOTO = 'https://images.fotmob.com/image_resources/playerimages';
 const TEAM = 'https://images.fotmob.com/image_resources/logo/teamlogo';
 // TheSportsDB's public test key, which is what its own documentation hands out.
-const TSDB = 'https://www.thesportsdb.com/api/v1/json/3';
+const TSDB = 'https://www.thesportsdb.com/api/v1/json/123';
 // Transfermarkt's club badges, addressed by the same club id its transfer rows
 // carry. Verified 2026-08-24: 200 image/png for every id tried.
 const TM_CREST = 'https://tmssl.akamaized.net/images/wappen/head';
@@ -2100,16 +2100,26 @@ function fsPlayerView(p: FsPlayer, seed?: PlayerSeed): PlayerView {
   // The career, one row per season and club — league, cups and continental
   // matches added together, the way a career table is read.
   const bySeason = new Map<string, PlayerSeason>();
+  // A row without a badge borrows it from the same club elsewhere on the page.
+  const badge = new Map<string, string>();
+  for (const x of p.transfers) if (x.to && x.toLogo) badge.set(x.to, x.toLogo);
+  for (const x of [...p.league, ...p.cups, ...p.international]) if (x.teamLogo) badge.set(x.team, x.teamLogo);
   for (const r of [...p.league, ...p.cups, ...p.international]) {
     const key = `${r.season}|${r.team}`;
-    const s = bySeason.get(key) || { year: r.season, club: r.team, clubId: '', clubLogo: r.teamLogo, current: r.season === season, apps: '0', goals: '0', assists: '0', rating: '' };
+    const s = bySeason.get(key) || { year: r.season, club: r.team, clubId: '', clubLogo: r.teamLogo || badge.get(r.team) || '', current: r.season === season, apps: '0', goals: '0', assists: '0', rating: '' };
     s.apps = String(Number(s.apps) + r.apps);
     s.goals = String(Number(s.goals) + r.goals);
     s.assists = String(Number(s.assists) + r.assists);
     bySeason.set(key, s);
   }
-  out.seasons = [...bySeason.values()];
-  out.careerTotal = { ...p.total };
+  // Club and country are two careers, each newest first. The feed files a super
+  // cup after every league season, which read 2016, 2026, 2024.
+  const newest = (a: PlayerSeason, b: PlayerSeason) => b.year.localeCompare(a.year);
+  const all = [...bySeason.values()];
+  out.seasons = all.filter((s) => !nationalFlag(s.club)).sort(newest);
+  out.international = all.filter((s) => !!nationalFlag(s.club)).sort(newest);
+  const add = (k: 'apps' | 'goals' | 'assists') => out.seasons.reduce((n, s) => n + (Number(s[k]) || 0), 0);
+  out.careerTotal = { apps: add('apps'), goals: add('goals'), assists: add('assists') };
   out.transfers = p.transfers.map((t) => ({ club: t.to, from: t.from, badge: t.toLogo, joined: t.date.slice(-4), departed: '', kind: t.kind, fee: t.fee, date: t.date }));
   return out;
 }
@@ -2273,9 +2283,16 @@ async function resolveProfile(
   // instead of the honest "no profile available" state.
   const wikiUsable = !!wiki && (!!fmb || !!ts || !club);
   // Nobody with ids or stats knew this player: Flashscore, by name and club.
-  if (!fmb && !ts && !espn) {
-    const fsp = await fsPlayerByName(full || name, teamHint || '').catch(() => null);
-    if (fsp) return fsPlayerView(fsp, seed);
+  // TheSportsDB alone does not count: it has a face and old clubs, no matches.
+  if (!fmb && !espn) {
+    const fsp = await fsPlayerByName(ts?.name || full || name, teamHint || ts?.team || '').catch(() => null);
+    if (fsp) {
+      const v = fsPlayerView(fsp, seed);
+      const cut = ts?.cutout || ts?.thumb || '';
+      if (cut && !v.photo) v.photo = cut;
+      else if (cut && !v.photoAlt) v.photoAlt = cut;
+      return v;
+    }
   }
   if (!fmb && !ts && !espn && !wikiUsable && !seeded) return null;
 

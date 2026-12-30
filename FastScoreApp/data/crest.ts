@@ -235,10 +235,15 @@ const fromEspn: Directory = async (key, name) => {
   return undefined;
 };
 
+// Its free key allows a few dozen requests a minute. Past that it answers 429, and
+// asking again for every badge on screen only keeps it that way.
+let sdbQuietUntil = 0;
 const fromSportsDb: Directory = async (key, name) => {
+  if (Date.now() < sdbQuietUntil) return undefined;
   const want = teamTier(name);
-  // Key 3 is TheSportsDB's public test key, which is what its own docs hand out.
-  const d = await json(`https://www.thesportsdb.com/api/v1/json/3/searchteams.php?t=${encodeURIComponent(name)}`);
+  // 123 is TheSportsDB's public test key. The old one, 3, was switched off.
+  const d = await json(`https://www.thesportsdb.com/api/v1/json/123/searchteams.php?t=${encodeURIComponent(name)}`)
+    .catch((e) => { if (String(e?.message) === '429') sdbQuietUntil = Date.now() + 60_000; throw e; });
   // Same ordering as fromEspn, and for the same reason: this directory answers
   // "Athletic Club" with "Athletic Club-MG" at a perfect score.
   let bestUrl = '', best = 0, bestExtra = Infinity;

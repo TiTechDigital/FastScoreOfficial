@@ -25,6 +25,7 @@ import { fmbTeamLogo, fmbLeagueLogo, CCODE } from './fmb';
 import { ESPN_LEAGUE_BY_SLUG, ESPN_LEAGUE_BY_ID } from './espnLeagues';
 import { wikiSeasonTable, tableLooksRight } from './wiki';
 import { teamNavForId, teamNavForName } from './team';
+import { leagueBadge } from './look';
 import { fsDaySections, fsCompetition, fsSearch, fsSeasonOf, type FsPageRow, type FsStandingsGroup } from './fs';
 import type { Nav } from './nav';
 import type { TableRowVM } from './logic';
@@ -846,7 +847,7 @@ async function fsLeagueView(path: string): Promise<LeagueView | null> {
     id: '',
     name: c.name,
     country: c.country,
-    logo: c.logo,
+    logo: leagueBadge(c.name, c.country, c.logo),
     color: colorFor(c.name),
     mono: mono(c.name),
     season: fsSeasonOf([...c.results, ...c.fixtures]),

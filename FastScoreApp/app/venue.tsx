@@ -66,7 +66,7 @@ export default function VenueScreen() {
     return () => { on = false; };
   }, [name, teamId, retry]);
 
-  if (!v) return <PageSkeleton failed={failed} failedTitle="No details for this stadium" empty={{ icon: 'stadium-variant', sub: 'There is no information about this stadium yet.' }} onRetry={() => setRetry((n) => n + 1)} />;
+  if (!v) return <PageSkeleton name={name ? String(name) : undefined} failed={failed} failedTitle="No details for this stadium" empty={{ icon: 'stadium-variant', sub: 'There is no information about this stadium yet.' }} onRetry={() => setRetry((n) => n + 1)} />;
 
   const fill = v.capacity && v.avgAttendance ? Math.min(100, Math.round((v.avgAttendance / v.capacity) * 100)) : 0;
   const facts = [
@@ -121,10 +121,10 @@ export default function VenueScreen() {
           {facts.length ? (
             <Card style={styles.factsCard}>
               {facts.map((f, i) => (
-                <View key={f.label} style={[styles.fact, i % 2 === 0 && facts.length > 1 && styles.factLeft, i >= 2 && styles.factTop]}>
+                <View key={f.label} style={[styles.fact, i > 0 && styles.factTop]}>
                   <MaterialCommunityIcons name={f.icon} size={18} color={t.mute} />
-                  <Text style={styles.factVal}>{f.value}</Text>
                   <Text style={styles.factLbl} numberOfLines={1}>{f.label}</Text>
+                  <Text style={styles.factVal}>{f.value}</Text>
                 </View>
               ))}
             </Card>
@@ -200,18 +200,17 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   clubCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: t.card, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12 },
   clubLbl: { color: t.mute, fontSize: 12, fontFamily: fonts.medium },
   clubName: { color: t.text, fontSize: 15, fontFamily: fonts.semibold, marginTop: 1 },
-  factsCard: { flexDirection: 'row', flexWrap: 'wrap', padding: 0, overflow: 'hidden' },
-  fact: { width: '50%', flexGrow: 1, paddingVertical: 14, paddingHorizontal: 16, gap: 3 },
-  factLeft: { borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: t.surface },
+  factsCard: { paddingHorizontal: 16, paddingVertical: 4 },
+  fact: { flexDirection: 'row', alignItems: 'center', minHeight: 46, gap: 12 },
   factTop: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: t.surface },
-  factVal: { color: t.text, fontSize: 18, fontFamily: fonts.rowBold, fontVariant: ['tabular-nums'], marginTop: 4 },
-  factLbl: { color: t.mute, fontSize: 12, fontFamily: fonts.medium },
+  factVal: { color: t.text, fontSize: 15, fontFamily: fonts.semibold, fontVariant: ['tabular-nums'] },
+  factLbl: { flex: 1, color: t.sub, fontSize: 14, fontFamily: fonts.regular },
   attRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 10 },
   attBig: { color: t.text, fontSize: 28, fontFamily: fonts.rowBold, fontVariant: ['tabular-nums'] },
   attLbl: { color: t.mute, fontSize: 12, fontFamily: fonts.medium, marginTop: 2 },
   attPct: { color: t.accent, fontSize: 18, fontFamily: fonts.rowBold },
-  track: { height: 8, borderRadius: 4, backgroundColor: t.surface, overflow: 'hidden' },
-  trackFill: { height: '100%', borderRadius: 4, backgroundColor: t.accent },
+  track: { height: 4, borderRadius: 2, backgroundColor: t.surface, overflow: 'hidden' },
+  trackFill: { height: '100%', borderRadius: 2, backgroundColor: t.accent },
   attFoot: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 },
   attFootTxt: { color: t.mute, fontSize: 12, fontFamily: fonts.medium },
   mRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.surface },

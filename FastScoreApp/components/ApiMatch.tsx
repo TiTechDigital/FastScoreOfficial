@@ -34,7 +34,7 @@ export default function ApiMatch({ id }: { id: number | string }) {
   }, [id]);
 
   if (loading && !data) return <PageSkeleton variant="match" />;
-  if (error || !data?.event) return <PageSkeleton variant="match" failed failedTitle="Couldn't load this match" />;
+  if (error || !data?.event) return <PageSkeleton variant="match" failed failedTitle="Unable to load this match" />;
 
   const e = data.event;
   const home = e.homeTeam, away = e.awayTeam;

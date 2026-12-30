@@ -16,12 +16,14 @@ import SkeletonRows from './SkeletonRows';
 import { useTheme } from '../store';
 import { fonts } from '../theme';
 
-export default function PageSkeleton({ variant = 'title', failed, failedTitle = "Couldn't load this page", empty, onRetry }: {
+export default function PageSkeleton({ variant = 'title', failed, failedTitle = 'Unable to load this page', empty, name, onRetry }: {
   variant?: 'match' | 'title';
   failed?: boolean;
   failedTitle?: string;
   /** Nothing to show rather than a failed fetch: no connection icon, no retry. */
   empty?: { icon: string; sub: string };
+  /** What the page is about, when the link that opened it already said. */
+  name?: string;
   onRetry?: () => void;
 }) {
   const t = useTheme();
@@ -31,7 +33,9 @@ export default function PageSkeleton({ variant = 'title', failed, failedTitle = 
     <View style={{ flex: 1, backgroundColor: t.bg }}>
       <View style={{ paddingTop: insets.top + 4, paddingHorizontal: 16, paddingBottom: 18, backgroundColor: t.header }}>
         <BackButton />
-        {variant === 'match' ? (
+        {name ? (
+          <Text style={styles.name} numberOfLines={2}>{name}</Text>
+        ) : failed ? null : variant === 'match' ? (
           <View style={styles.matchRow}>
             <View style={styles.side}><View style={[styles.crest, { backgroundColor: ghost }]} /><View style={[styles.bar, { width: 80, backgroundColor: ghost }]} /></View>
             <View style={[styles.bar, { width: 70, height: 34, borderRadius: 8, backgroundColor: ghost }]} />
@@ -47,14 +51,16 @@ export default function PageSkeleton({ variant = 'title', failed, failedTitle = 
           </View>
         )}
       </View>
-      <View style={[styles.tabs, { backgroundColor: t.card, borderBottomColor: t.cardBorder }]}>
+      {/* Grey blocks promise that something is on its way, so a page that has
+          given up does not draw them. */}
+      {failed ? null : <View style={[styles.tabs, { backgroundColor: t.card, borderBottomColor: t.cardBorder }]}>
         {[64, 58, 72, 52].map((w, i) => <View key={i} style={[styles.bar, { width: w, height: 11, backgroundColor: t.surface }]} />)}
-      </View>
+      </View>}
       {failed ? (
         <View style={styles.state}>
-          <MaterialCommunityIcons name={(empty?.icon || 'wifi-off') as any} size={36} color={t.mute} />
+          <MaterialCommunityIcons name={(empty?.icon || 'cloud-off-outline') as any} size={36} color={t.mute} />
           <Text style={[styles.title, { color: t.text }]}>{failedTitle}</Text>
-          <Text style={[styles.sub, { color: t.mute }]}>{empty ? empty.sub : 'Check your connection and try again.'}</Text>
+          <Text style={[styles.sub, { color: t.mute }]}>{empty ? empty.sub : 'The data source isn\'t answering right now.'}</Text>
           {onRetry && !empty ? (
             <Pressable onPress={onRetry} style={[styles.retry, { backgroundColor: t.accent }]}>
               <Text style={[styles.retryTxt, { color: t.onAccent }]}>Try again</Text>
@@ -69,6 +75,7 @@ export default function PageSkeleton({ variant = 'title', failed, failedTitle = 
 }
 
 const styles = StyleSheet.create({
+  name: { color: '#fff', fontSize: 22, lineHeight: 27, letterSpacing: -0.3, fontFamily: fonts.bold, marginTop: 12 },
   matchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 18, paddingHorizontal: 6 },
   side: { alignItems: 'center', gap: 10 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 16 },

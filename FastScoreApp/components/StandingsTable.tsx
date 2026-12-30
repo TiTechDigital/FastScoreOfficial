@@ -11,7 +11,8 @@ import type { Nav } from '../data/nav';
 import type { Tier } from '../data/tier';
 import { fonts } from '../theme';
 import { useTheme } from '../store';
-import { tableZoneColors, fsStyleLabel } from '../data/zones';
+import { tableZoneColors, zoneNames } from '../data/zones';
+import { tableName } from '../data/look';
 import { select } from '../data/haptics';
 
 // The table now shows win/draw/loss totals instead of recent form badges.
@@ -23,10 +24,11 @@ const COL = { pos: 28, num: 22, w: 22, d: 22, l: 22, gd: 30, pts: 30 };
 // in finishing order — no hardcoded competition list to go stale.
 function legendFrom(rows: TableRowVM[], colors = zoneColorsOf(rows)) {
   const seen = new Map<string, { color: string; label: string }>();
+  const names = zoneNames(rows.map((r) => r.zoneLabel || ''));
   for (const r of rows) {
     if (!r.zone || r.zone === 'transparent' || !r.zoneLabel) continue;
     const key = r.zoneLabel.toLowerCase();
-    if (!seen.has(key)) seen.set(key, { color: colors.get(r.zoneLabel) || r.zone, label: fsStyleLabel(r.zoneLabel) || r.zoneLabel });
+    if (!seen.has(key)) seen.set(key, { color: colors.get(r.zoneLabel) || r.zone, label: names.get(r.zoneLabel) || r.zoneLabel });
   }
   return [...seen.values()];
 }
@@ -35,9 +37,6 @@ function legendFrom(rows: TableRowVM[], colors = zoneColorsOf(rows)) {
 const zoneColorsOf = (rows: TableRowVM[]) =>
   tableZoneColors([...rows].sort((a, b) => (a.pos || 999) - (b.pos || 999)).filter((r) => zoned(r) && r.zoneLabel).map((r) => r.zoneLabel as string));
 
-// The full name where it fits beside six columns of figures, the feed's own
-// short form where it would only be cut off ("Manchester …" is two clubs).
-const fit = (r: TableRowVM) => (r.name.length > 14 && r.short ? r.short : r.name);
 
 const zoned = (r: TableRowVM) => !!r.zone && r.zone !== 'transparent';
 // White on a dark zone colour, near-black on a light one.
@@ -139,12 +138,14 @@ export default function StandingsTable({ rows, legend = true, pressable = true, 
               )}
             </View>
             <View style={styles.teamCell}> 
-              <TeamLogo source={r.logo ? { uri: r.logo } : undefined} name={r.name} color={r.color} label={mono(r.name)} size={20} fontSize={7} />
-              <Text style={[styles.teamName, { color: t.text }]} numberOfLines={1}>{fit(r)}</Text> 
-              {/* A dot beside the name is the whole marker — this club's match is
-                  being played, which is why its row may not match the published
-                  table. */}
-              {r.playing ? <View style={[styles.playingDot, { backgroundColor: t.live }]} /> : null}
+              {/* The dot sits on the badge, not after the name: a row whose club
+                  is playing is the one people look for, and its name was the one
+                  being cut to make room. */}
+              <View>
+                <TeamLogo source={r.logo ? { uri: r.logo } : undefined} name={r.name} color={r.color} label={mono(r.name)} size={20} fontSize={7} />
+                {r.playing ? <View style={[styles.playingDot, { backgroundColor: t.live, borderColor: t.card }]} /> : null}
+              </View>
+              <Text style={[styles.teamName, { color: t.text }]} numberOfLines={1}>{tableName(r.name, r.short)}</Text>
               {r.move ? (
                 <Text style={[styles.move, { color: r.move > 0 ? t.green : t.red }]}> 
                   <MaterialCommunityIcons name={r.move > 0 ? 'menu-up' : 'menu-down'} size={13} />{Math.abs(r.move)} 
@@ -199,9 +200,9 @@ export function TableLegend({ groups }: { groups: TableRowVM[][] }) {
 }
 
 const styles = StyleSheet.create({
-  headerRow: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 2, paddingBottom: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(127,127,127,0.18)' },
+  headerRow: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 2, paddingBottom: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(127,127,127,0.18)' },
   head: { fontSize: 11, fontFamily: fonts.semibold },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 40, paddingVertical: 6, paddingHorizontal: 2, borderTopWidth: StyleSheet.hairlineWidth },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 40, paddingVertical: 6, paddingHorizontal: 2, borderTopWidth: StyleSheet.hairlineWidth },
   posCell: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
   posBox: { minWidth: 22, height: 22, borderRadius: 6, paddingHorizontal: 3, alignItems: 'center', justifyContent: 'center' },
   zone: { width: 3, height: 16, borderRadius: 2 },
@@ -213,7 +214,7 @@ const styles = StyleSheet.create({
   // the club is what the table is read for. Held to 13.5 because the points and
   // played columns beside it are fighting for the same width.
   teamName: { flexShrink: 1, fontSize: 14, fontFamily: fonts.semibold },
-  playingDot: { width: 5, height: 5, borderRadius: 2.5 },
+  playingDot: { position: 'absolute', top: -3, right: -3, width: 9, height: 9, borderRadius: 4.5, borderWidth: 1.5 },
   move: { fontSize: 10, fontFamily: fonts.bold, fontVariant: ['tabular-nums'] },
   num: { textAlign: 'center', fontSize: 13, lineHeight: 16, fontFamily: fonts.rowRegular, fontVariant: ['tabular-nums'], includeFontPadding: false },
   pts: { textAlign: 'center', fontFamily: fonts.rowBold, fontSize: 14, lineHeight: 17, fontVariant: ['tabular-nums'], includeFontPadding: false },

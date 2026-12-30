@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
-import { View, Text, TextInput, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, TextInput, ScrollView, StyleSheet, Platform } from 'react-native';
 import { useScrollToTop } from 'expo-router';
 import { Image } from 'expo-image';
 import Pressable from '../../components/Pressable';
@@ -69,22 +69,24 @@ export default function Search() {
   const [teams, setTeams] = useState<TeamHit[]>([]);
   const [leagues, setLeagues] = useState<LeagueHit[]>([]);
   const [looking, setLooking] = useState(false);
+  const [down, setDown] = useState(false);
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
     const term = query.trim();
-    if (term.length < 2) { setPlayers([]); setTeams([]); setLeagues([]); setLooking(false); return; }
+    if (term.length < 2) { setPlayers([]); setTeams([]); setLeagues([]); setLooking(false); setDown(false); return; }
     let on = true;
     setLooking(true);
     const h = setTimeout(() => {
       // Both directories, one debounce. They come back independently so the
       // clubs can draw while the players are still resolving.
-      searchTeams(term).then((hits) => { if (on) setTeams(hits); }).catch(() => { if (on) setTeams([]); });
+      searchTeams(term).then((hits) => { if (on) { setTeams(hits); setDown(false); } }).catch(() => { if (on) { setTeams([]); setDown(true); } });
       searchLeagues(term).then((hits) => { if (on) setLeagues(hits); }).catch(() => { if (on) setLeagues([]); });
       searchPlayers(term)
         .then((hits) => { if (on) { setPlayers(hits); setLooking(false); } })
         .catch(() => { if (on) { setPlayers([]); setLooking(false); } });
     }, 300);
     return () => { on = false; clearTimeout(h); };
-  }, [query]);
+  }, [query, retry]);
 
   return (
     <View style={styles.root}>
@@ -102,7 +104,8 @@ export default function Search() {
             placeholderTextColor="rgba(255,255,255,0.6)"
             autoCapitalize="none"
             autoCorrect={false}
-            style={styles.input}
+            // The browser build draws its own focus box inside ours.
+            style={[styles.input, Platform.OS === 'web' && ({ outlineStyle: 'none' } as any)]}
           />
         </View>
       </View>
@@ -257,6 +260,15 @@ export default function Search() {
               </>
             ) : null}
           </>
+        ) : down ? (
+          <View style={styles.state}>
+            <MaterialCommunityIcons name="cloud-off-outline" size={36} color={t.mute} />
+            <Text style={styles.stateTitle}>Unable to search</Text>
+            <Text style={styles.stateSub}>Search isn't answering right now.</Text>
+            <Pressable onPress={() => setRetry((n) => n + 1)} style={[styles.retry, { backgroundColor: t.accent }]} accessibilityRole="button">
+              <Text style={[styles.retryTxt, { color: t.onAccent }]}>Try again</Text>
+            </Pressable>
+          </View>
         ) : (
           <View style={styles.state}>
             <MaterialCommunityIcons name="magnify-close" size={36} color={t.mute} />
@@ -308,6 +320,8 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   recentHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
   clear: { fontSize: 13, fontFamily: fonts.semibold },
   state: { alignItems: 'center', paddingVertical: 56, paddingHorizontal: 32, gap: 6 },
+  retry: { marginTop: 14, paddingHorizontal: 22, height: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  retryTxt: { fontSize: 14, fontFamily: fonts.semibold },
   stateTitle: { color: t.text, fontSize: 16, fontFamily: fonts.semibold, marginTop: 8 },
   stateSub: { color: t.mute, fontSize: 13, fontFamily: fonts.regular, textAlign: 'center' },
 });

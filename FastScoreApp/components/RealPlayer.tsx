@@ -21,6 +21,7 @@ import { Card, SectionLabel, RatingChip, Flag, go } from './ui';
 import { AssistBoot } from './icons';
 import { teamNavForId, teamNavForName } from '../data/team';
 import { rowTier } from '../data/tier';
+import { resultColor, shortSeason } from '../data/look';
 import TeamLogo from './TeamLogo';
 import TrophyLogo from './TrophyLogo';
 import SeasonStats from './SeasonStats';
@@ -62,8 +63,6 @@ const gkTotal = (
   return any ? String(sum) : '–';
 };
 
-const resultColor = (r: string, t: Theme): string =>
-  r === 'W' ? '#21B866' : r === 'L' ? '#E0393E' : r === 'D' ? '#8C99AC' : t.mute;
 
 const pctColor = (p: number): string => (p >= 80 ? '#1F8C4D' : p >= 55 ? '#3E8EC4' : p >= 35 ? '#8C99AC' : '#C8901A');
 
@@ -257,7 +256,10 @@ export default function RealPlayer({ view: p }: { view: PlayerView }) {
     // caps): goals and assists are not his numbers, so the two columns go
     // rather than printing a career of noughts.
     noGA = false
-  ) => (
+  ) => {
+    // No source rates every season; a column of dashes says nothing.
+    const rated = rows.some((s) => parseFloat(s.rating) > 0);
+    return (
     <Card style={styles.tableCard}>
       <SectionLabel style={{ marginBottom: 10 }}>{title}</SectionLabel>
       {/* Goals and assists are the wrong two columns for a keeper — zero and
@@ -269,7 +271,7 @@ export default function RealPlayer({ view: p }: { view: PlayerView }) {
         <Text style={[styles.headCell, styles.cell]}>Ap</Text>
         {noGA ? null : <Text style={[styles.headCell, styles.cell]}>{gk ? 'CS' : 'G'}</Text>}
         {noGA ? null : <Text style={[styles.headCell, styles.cell]}>{gk ? 'GC' : 'A'}</Text>}
-        <Text style={[styles.headCell, styles.cell]}>Rt</Text>
+        {rated ? <Text style={[styles.headCell, styles.cell]}>Rt</Text> : null}
       </View>
       {rows.map((s, i) => (
         <View key={`${s.year}-${s.club}-${i}`} style={[styles.row, i === rows.length - 1 && !total && { borderBottomWidth: 0 }]}>
@@ -284,7 +286,7 @@ export default function RealPlayer({ view: p }: { view: PlayerView }) {
             />
             <View style={{ flex: 1, minWidth: 0 }}>
               <View style={styles.yearRow}>
-                <Text style={styles.year}>{s.year}</Text>
+                <Text style={styles.year}>{shortSeason(s.year)}</Text>
                 {s.current ? <View style={styles.nowDot} /> : null}
               </View>
               <Text style={styles.club} numberOfLines={1}>{s.club}</Text>
@@ -303,7 +305,7 @@ export default function RealPlayer({ view: p }: { view: PlayerView }) {
           ) : (
             <Text style={[styles.val, styles.cell]}>{s.assists}</Text>
           )}
-          <Text style={[styles.val, styles.cell, { color: s.rating ? ratingBg(s.rating) : t.mute }]}>{s.rating || '–'}</Text>
+          {rated ? <Text style={[styles.val, styles.cell, { color: s.rating ? ratingBg(s.rating) : t.mute }]}>{s.rating || '–'}</Text> : null}
         </View>
       ))}
       {total ? (
@@ -319,11 +321,12 @@ export default function RealPlayer({ view: p }: { view: PlayerView }) {
           <Text style={[styles.val, styles.cell]}>
             {gk ? gkTotal(rows, gkSeasons, 'conceded') : total.assists}
           </Text>
-          <Text style={[styles.val, styles.cell, { color: t.mute }]}>–</Text>
+          {rated ? <Text style={[styles.val, styles.cell, { color: t.mute }]}>–</Text> : null}
         </View>
       ) : null}
     </Card>
-  );
+    );
+  };
 
   // Nothing but the team sheet. Say so rather than leaving a thin page to look
   // like a broken one — this is the amateur and lower-division tail, where no
@@ -345,7 +348,7 @@ export default function RealPlayer({ view: p }: { view: PlayerView }) {
               <SectionLabel style={{ marginBottom: 0 }}>Recent matches</SectionLabel>
               <View style={styles.formStrip}>
                 {last5.map((r, i) => (
-                  <View key={i} style={[styles.formTile, { backgroundColor: resultColor(r.result, t) }]}>
+                  <View key={i} style={[styles.formTile, { backgroundColor: resultColor(r.result, t.mute) }]}>
                     <Text style={styles.formTileTxt}>{r.result}</Text>
                   </View>
                 ))}
@@ -354,7 +357,7 @@ export default function RealPlayer({ view: p }: { view: PlayerView }) {
             </View>
             {p.recent.map((r, i, shownRows) => {
               const [day, mon] = String(r.date || '').split(' ');
-              const sub = [r.league, r.home ? 'Home' : 'Away', r.benched ? '' : r.minutes.replace("'", '′')].filter(Boolean).join(' · ');
+              const sub = [r.home ? 'Home' : 'Away', r.benched ? '' : r.minutes.replace("'", '′'), r.league.replace(/ - League phase$/i, '')].filter(Boolean).join(' · ');
               return (
                 <Pressable
                   key={r.id || i}
@@ -371,7 +374,7 @@ export default function RealPlayer({ view: p }: { view: PlayerView }) {
                     name={parentClub(r.opponent)}
                     color={t.accent}
                     label={r.opponent.slice(0, 3).toUpperCase()}
-                    size={28}
+                    size={26}
                     fontSize={9}
                   />
                   <View style={{ flex: 1, minWidth: 0 }}>
@@ -397,7 +400,7 @@ export default function RealPlayer({ view: p }: { view: PlayerView }) {
                     <Text style={styles.mSub} numberOfLines={1}>{sub}</Text>
                   </View>
                   {r.us != null && r.them != null ? (
-                    <View style={[styles.mScore, { backgroundColor: r.result ? resultColor(r.result, t) : t.surface }]}>
+                    <View style={[styles.mScore, { backgroundColor: r.result ? resultColor(r.result, t.mute) : t.surface }]}>
                       <Text style={styles.mScoreTxt}>{`${r.us}–${r.them}`}</Text>
                     </View>
                   ) : null}
@@ -698,14 +701,14 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   formStrip: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   formTile: { width: 20, height: 20, borderRadius: 5, alignItems: 'center', justifyContent: 'center' },
   formTileTxt: { color: '#fff', fontFamily: fonts.rowBold, fontSize: 11, includeFontPadding: false },
-  mRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.surface },
+  mRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.surface },
   mDate: { width: 30, alignItems: 'center' },
   mDay: { color: t.text, fontSize: 16, fontFamily: fonts.rowBold, fontVariant: ['tabular-nums'], includeFontPadding: false },
   mMon: { color: t.mute, fontSize: 10, fontFamily: fonts.medium },
   mTop: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
   mOpp: { flexShrink: 1, color: t.text, fontSize: 15, fontFamily: fonts.semibold },
   mSub: { color: t.mute, fontSize: 12, fontFamily: fonts.regular, marginTop: 2 },
-  mScore: { minWidth: 44, height: 26, borderRadius: 7, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
+  mScore: { minWidth: 40, height: 26, borderRadius: 7, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
   mScoreTxt: { color: '#fff', fontSize: 14, fontFamily: fonts.rowBold, fontVariant: ['tabular-nums'], includeFontPadding: false },
   mRate: { minWidth: 34, alignItems: 'center' },
   mBench: { color: t.mute, fontSize: 12, fontFamily: fonts.medium },

@@ -119,7 +119,7 @@ export default function Settings() {
               {ALERT_LABELS.map((a) => (
                 <View key={a.kind} style={[styles.alertRow, { borderColor: t.divider }, !allowed && { opacity: 0.5 }]}>
                   <View style={styles.icon}>
-                    <AlertIcon kind={a.kind} size={21} color={tint(a.color)} />
+                    <AlertIcon kind={a.kind} size={21} color={a.kind === 'red' || a.kind === 'yellow' ? tint(a.color) : t.sub} />
                   </View>
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={styles.alertLabel}>{a.label}</Text>

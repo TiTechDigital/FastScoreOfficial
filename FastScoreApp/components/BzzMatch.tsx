@@ -133,7 +133,7 @@ export default function BzzMatch({ id }: { id: string }) {
     at: v?.kickoff ? Date.parse(String(v.kickoff)) || 0 : 0,
   });
 
-  if (!v) return <PageSkeleton variant="match" failed={!!err} failedTitle="Couldn't load this match" />;
+  if (!v) return <PageSkeleton variant="match" failed={!!err} failedTitle="Unable to load this match" />;
 
   // Postponed / abandoned / suspended, named the same way the list and the ESPN
   // screen name it. See calledOff() in data/day.ts.

@@ -12,13 +12,13 @@ import TeamLogo from '../components/TeamLogo';
 import { BackButton } from '../components/detail';
 import { Card, SectionLabel, BenchFace, Flag, go } from '../components/ui';
 import { loadCoach, cachedCoach, type CoachView, type CoachSpell } from '../data/coach';
+import { resultColor } from '../data/look';
 import { fonts } from '../theme';
 import { useTheme } from '../store';
 import type { Theme } from '../theme/theme';
 import { shortDate, clockText, monthYear } from '../data/status';
 
 const LOGO = 'https://images.fotmob.com/image_resources/logo/teamlogo';
-const W = '#21B866', D = '#8C99AC', L = '#E0393E';
 const yr = (ms: number) => (ms ? String(new Date(ms).getFullYear()) : '');
 const span = (from: number, to: number, current: boolean) => {
   const a = yr(from), b = current ? 'Present' : yr(to);
@@ -43,7 +43,7 @@ export default function CoachScreen() {
     return () => { on = false; };
   }, [id, retry]);
 
-  if (!c) return <PageSkeleton failed={failed} failedTitle={`Couldn't load ${name || 'this coach'}`} onRetry={() => setRetry((n) => n + 1)} />;
+  if (!c) return <PageSkeleton failed={failed} name={name ? String(name) : undefined} failedTitle="Unable to load this coach" onRetry={() => setRetry((n) => n + 1)} />;
 
   const cur = c.current;
   const teamColor = c.team?.color || t.accent;
@@ -53,9 +53,9 @@ export default function CoachScreen() {
     const pct = (n: number) => `${(n / s.matches) * 100}%` as const;
     return (
       <View style={styles.bar}>
-        <View style={{ width: pct(s.wins), backgroundColor: W }} />
-        <View style={{ width: pct(s.draws), backgroundColor: D }} />
-        <View style={{ width: pct(s.losses), backgroundColor: L }} />
+        <View style={{ width: pct(s.wins), backgroundColor: resultColor('W', '') }} />
+        <View style={{ width: pct(s.draws), backgroundColor: resultColor('D', '') }} />
+        <View style={{ width: pct(s.losses), backgroundColor: resultColor('L', '') }} />
       </View>
     );
   };
@@ -72,11 +72,9 @@ export default function CoachScreen() {
       {s.matches ? (
         <View style={{ alignItems: 'flex-end', gap: 3 }}>
           <View style={styles.wdl}>
-            <Text style={[styles.wdlN, { color: W }]}>{`${s.wins}W`}</Text>
-            <Text style={[styles.wdlN, { color: D }]}>{`${s.draws}D`}</Text>
-            <Text style={[styles.wdlN, { color: L }]}>{`${s.losses}L`}</Text>
+            <Text style={styles.wdlN}>{`W${s.wins}  D${s.draws}  L${s.losses}`}</Text>
           </View>
-          <Text style={styles.ppg}>{s.ppg.toFixed(2)} PPG</Text>
+          <Text style={styles.ppg}>{s.ppg.toFixed(2)} pts/game</Text>
         </View>
       ) : null}
     </Pressable>
@@ -90,12 +88,11 @@ export default function CoachScreen() {
           <View style={styles.idRow}>
             <BenchFace photo={c.photo} color={teamColor} size={78} />
             <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={styles.eyebrow}>Coach</Text>
               <Text style={styles.name} numberOfLines={2}>{c.name}</Text>
               <View style={styles.metaRow}>
                 {c.flag ? <Flag uri={c.flag} width={16} height={11} /> : null}
                 <Text style={styles.meta} numberOfLines={1}>
-                  {[c.country, c.age ? `${c.age} years` : ''].filter(Boolean).join('  ·  ')}
+                  {['Coach', c.country, c.age ? `${c.age} yrs` : ''].filter(Boolean).join('  ·  ')}
                 </Text>
               </View>
             </View>
@@ -117,13 +114,13 @@ export default function CoachScreen() {
               <View style={styles.tiles}>
                 {[
                   { v: String(cur.matches), l: 'Matches' },
-                  { v: String(cur.wins), l: 'Wins', c: W },
-                  { v: String(cur.draws), l: 'Draws', c: D },
-                  { v: String(cur.losses), l: 'Losses', c: L },
-                  { v: cur.ppg.toFixed(2), l: 'PPG' },
+                  { v: String(cur.wins), l: 'Won' },
+                  { v: String(cur.draws), l: 'Drawn' },
+                  { v: String(cur.losses), l: 'Lost' },
+                  { v: cur.ppg.toFixed(2), l: 'Points/game' },
                 ].map((x) => (
                   <View key={x.l} style={styles.tile}>
-                    <Text style={[styles.tileVal, x.c ? { color: x.c } : null]}>{x.v}</Text>
+                    <Text style={styles.tileVal}>{x.v}</Text>
                     <Text style={styles.tileLbl}>{x.l}</Text>
                   </View>
                 ))}
@@ -160,13 +157,13 @@ export default function CoachScreen() {
               <View style={styles.tiles}>
                 {[
                   { v: String(c.totals.matches), l: 'Matches' },
-                  { v: String(c.totals.wins), l: 'Wins', c: W },
-                  { v: String(c.totals.draws), l: 'Draws', c: D },
-                  { v: String(c.totals.losses), l: 'Losses', c: L },
-                  { v: c.totals.ppg.toFixed(2), l: 'PPG' },
+                  { v: String(c.totals.wins), l: 'Won' },
+                  { v: String(c.totals.draws), l: 'Drawn' },
+                  { v: String(c.totals.losses), l: 'Lost' },
+                  { v: c.totals.ppg.toFixed(2), l: 'Points/game' },
                 ].map((x) => (
                   <View key={x.l} style={styles.tile}>
-                    <Text style={[styles.tileVal, x.c ? { color: x.c } : null]}>{x.v}</Text>
+                    <Text style={styles.tileVal}>{x.v}</Text>
                     <Text style={styles.tileLbl}>{x.l}</Text>
                   </View>
                 ))}
@@ -231,7 +228,6 @@ export default function CoachScreen() {
 const makeStyles = (t: Theme) => StyleSheet.create({
   root: { flex: 1, backgroundColor: t.bg },
   idRow: { flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 12 },
-  eyebrow: { color: 'rgba(255,255,255,0.6)', fontSize: 11, fontFamily: fonts.semibold },
   name: { color: '#fff', fontSize: 22, lineHeight: 27, fontFamily: fonts.bold, letterSpacing: -0.3, marginTop: 2 },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
   meta: { color: 'rgba(255,255,255,0.8)', fontSize: 13, fontFamily: fonts.medium, flexShrink: 1 },
@@ -244,13 +240,13 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   tile: { alignItems: 'center', flex: 1 },
   tileVal: { color: t.text, fontSize: 20, fontFamily: fonts.rowBold, fontVariant: ['tabular-nums'] },
   tileLbl: { color: t.mute, fontSize: 12, fontFamily: fonts.medium, marginTop: 2 },
-  bar: { flexDirection: 'row', height: 8, borderRadius: 4, overflow: 'hidden', backgroundColor: t.surface },
+  bar: { flexDirection: 'row', height: 4, borderRadius: 2, overflow: 'hidden', backgroundColor: t.surface },
   winPct: { color: t.mute, fontSize: 12, fontFamily: fonts.medium, marginTop: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.surface },
   rowTitle: { color: t.text, fontSize: 15, fontFamily: fonts.semibold },
   rowSub: { color: t.mute, fontSize: 12, fontFamily: fonts.regular, marginTop: 2 },
   wdl: { flexDirection: 'row', alignItems: 'baseline', gap: 6 },
-  wdlN: { fontSize: 14, fontFamily: fonts.rowBold, fontVariant: ['tabular-nums'], minWidth: 18, textAlign: 'right' },
+  wdlN: { color: t.text, fontSize: 13, fontFamily: fonts.rowBold, fontVariant: ['tabular-nums'] },
   ppg: { color: t.mute, fontSize: 11, fontFamily: fonts.medium },
   playN: { color: t.text, fontSize: 14, fontFamily: fonts.rowBold, fontVariant: ['tabular-nums'] },
   playL: { color: t.mute, fontSize: 11, fontFamily: fonts.medium, marginRight: 4 },

@@ -11,7 +11,7 @@
 // which following one does anything.
 
 import { useEffect, useMemo, useState, useRef } from 'react';
-import { View, Text, TextInput, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, TextInput, ScrollView, StyleSheet, Platform } from 'react-native';
 import Pressable from '../../components/Pressable';
 import { router, useScrollToTop } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -161,7 +161,7 @@ export default function Favorites() {
             placeholderTextColor="rgba(255,255,255,0.6)"
             autoCapitalize="none"
             autoCorrect={false}
-            style={styles.input}
+            style={[styles.input, Platform.OS === 'web' && ({ outlineStyle: 'none' } as any)]}
           />
         </View>
       </TabHeader>
