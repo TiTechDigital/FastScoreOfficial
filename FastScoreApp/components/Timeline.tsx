@@ -6,14 +6,13 @@ import { go } from './ui';
 import { VarIcon } from './icons';
 import { formatMinuteLabel, type TimelineRow } from '../data/logic';
 import { fonts } from '../theme';
-import { rgba } from '../theme/theme';
 import { useTheme } from '../store';
 import type { Theme } from '../theme/theme';
 
 // Key moments: one event per full-width row, home events from the left edge and
 // away events mirrored from the right — minute, icon, name, and an optional
-// second line. Kept deliberately plain; the only colour is a goal, tinted in the
-// app's blue with its score. Colours come from the theme.
+// second line. Kept deliberately plain; the only colour is a goal's minute and
+// its score, in the app's blue. Colours come from the theme.
 
 const scoreStr = (s: string) => s.replace(/-/g, '–');
 
@@ -90,11 +89,7 @@ function Event({ e, right, t, club }: { e: Extract<TimelineRow, { kind: 'event' 
   ) : null;
 
   return (
-    <View style={[
-      styles.event,
-      right && styles.rowRev,
-      goal && { backgroundColor: rgba(t.accent, t.dark ? 0.12 : 0.07) },
-    ]}>
+    <View style={[styles.event, right && styles.rowRev]}>
       <Text style={[styles.minute, { color: goal ? t.accent : t.sub }]}>{minStr(e.minute)}</Text>
       <EventIcon type={e.eventType} t={t} own={own} />
       {goal ? (
@@ -134,8 +129,10 @@ export default function Timeline({ rows, homeName = '', awayName = '' }: { rows:
       {rows.map((r, i) => {
         if (r.kind === 'divider') {
           return (
-            <View key={i} style={[styles.divider, { backgroundColor: t.surface }]}>
+            <View key={i} style={styles.divider}>
+              <View style={[styles.rule, { backgroundColor: t.divider }]} />
               <Text style={[styles.dividerLabel, { color: t.sub }]}>{r.label}</Text>
+              <View style={[styles.rule, { backgroundColor: t.divider }]} />
             </View>
           );
         }
@@ -150,10 +147,11 @@ export default function Timeline({ rows, homeName = '', awayName = '' }: { rows:
 }
 
 const styles = StyleSheet.create({
-  divider: { borderRadius: 8, paddingVertical: 6, marginVertical: 6, alignItems: 'center' },
-  dividerLabel: { fontSize: 12, fontFamily: fonts.rowBold, letterSpacing: 0.4, textTransform: 'uppercase', fontVariant: ['tabular-nums'] },
+  divider: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 8, marginVertical: 8 },
+  rule: { flex: 1, height: StyleSheet.hairlineWidth },
+  dividerLabel: { fontSize: 12, fontFamily: fonts.rowBold, fontVariant: ['tabular-nums'] },
 
-  event: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 9, paddingHorizontal: 8, borderRadius: 10 },
+  event: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 9, paddingHorizontal: 8 },
   rowRev: { flexDirection: 'row-reverse' },
   // Wide enough for "90+12′", so the icons line up down the card.
   minute: { width: 34, textAlign: 'center', fontFamily: fonts.rowBold, fontSize: 13, lineHeight: 16, fontVariant: ['tabular-nums'], includeFontPadding: false },

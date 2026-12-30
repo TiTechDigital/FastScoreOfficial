@@ -3,7 +3,6 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -85,8 +84,8 @@ export default function CoachScreen() {
 
   return (
     <View style={styles.root}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: insets.bottom + 28 }}>
-        <LinearGradient colors={[t.headerA, t.headerB]} start={{ x: 0.1, y: 0 }} end={{ x: 0.9, y: 1 }} style={{ paddingTop: insets.top + 10, paddingHorizontal: 16, paddingBottom: 20 }}>
+      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 28 }}>
+        <View style={{ paddingTop: insets.top + 4, paddingHorizontal: 16, paddingBottom: 18, backgroundColor: t.header }}>
           <BackButton />
           <View style={styles.idRow}>
             <BenchFace photo={c.photo} color={teamColor} size={78} />
@@ -109,7 +108,7 @@ export default function CoachScreen() {
               <MaterialCommunityIcons name="chevron-right" size={16} color="rgba(255,255,255,0.7)" />
             </Pressable>
           ) : null}
-        </LinearGradient>
+        </View>
 
         <View style={styles.body}>
           {cur && cur.matches ? (
@@ -188,7 +187,7 @@ export default function CoachScreen() {
               <SectionLabel style={{ marginBottom: 4 }}>Trophies</SectionLabel>
               {c.trophies.map((tr, i, a) => (
                 <View key={tr.competition + tr.teamId + i} style={[styles.row, i === a.length - 1 && { borderBottomWidth: 0 }]}>
-                  <View style={styles.trophy}><MaterialCommunityIcons name="trophy" size={17} color="#E3B341" /></View>
+                  <View style={styles.trophy}><MaterialCommunityIcons name="trophy" size={22} color="#E3B341" /></View>
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={styles.rowTitle} numberOfLines={1}>{tr.competition}</Text>
                     <Text style={styles.rowSub} numberOfLines={2}>{`${tr.team} · ${tr.won.join(', ')}`}</Text>
@@ -223,6 +222,8 @@ export default function CoachScreen() {
           ) : null}
         </View>
       </ScrollView>
+      {/* The header scrolls away; the strip behind the clock stays. */}
+      <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top, backgroundColor: t.header }} />
     </View>
   );
 }
@@ -230,11 +231,11 @@ export default function CoachScreen() {
 const makeStyles = (t: Theme) => StyleSheet.create({
   root: { flex: 1, backgroundColor: t.bg },
   idRow: { flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 12 },
-  eyebrow: { color: 'rgba(255,255,255,0.6)', fontSize: 11, fontFamily: fonts.semibold, letterSpacing: 0.4, textTransform: 'uppercase' },
+  eyebrow: { color: 'rgba(255,255,255,0.6)', fontSize: 11, fontFamily: fonts.semibold },
   name: { color: '#fff', fontSize: 22, lineHeight: 27, fontFamily: fonts.bold, letterSpacing: -0.3, marginTop: 2 },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
   meta: { color: 'rgba(255,255,255,0.8)', fontSize: 13, fontFamily: fonts.medium, flexShrink: 1 },
-  teamChip: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16, alignSelf: 'flex-start', backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: 20, paddingLeft: 6, paddingRight: 8, paddingVertical: 5, maxWidth: '100%' },
+  teamChip: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12, alignSelf: 'flex-start', minHeight: 32, maxWidth: '100%' },
   teamChipTxt: { color: '#fff', fontSize: 14, fontFamily: fonts.semibold, flexShrink: 1 },
   teamChipSub: { color: 'rgba(255,255,255,0.65)', fontSize: 12, fontFamily: fonts.medium },
   body: { padding: 14, gap: 12 },
@@ -253,7 +254,7 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   ppg: { color: t.mute, fontSize: 11, fontFamily: fonts.medium },
   playN: { color: t.text, fontSize: 14, fontFamily: fonts.rowBold, fontVariant: ['tabular-nums'] },
   playL: { color: t.mute, fontSize: 11, fontFamily: fonts.medium, marginRight: 4 },
-  trophy: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(227,179,65,0.15)' },
+  trophy: { width: 28, alignItems: 'center' },
   trophyN: { color: t.text, fontSize: 15, fontFamily: fonts.rowBold },
   next: { flexDirection: 'row', alignItems: 'flex-start' },
   nextSide: { flex: 1, alignItems: 'center', gap: 8 },

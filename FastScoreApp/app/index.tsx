@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import { View, StyleSheet } from 'react-native';
 import { router } from 'expo-router';
 import GoalIntro from '../components/GoalIntro';
 import { colors } from '../theme';
@@ -52,19 +51,14 @@ export default function Splash() {
   }, [go]);
 
   return (
-    <LinearGradient
-      colors={[colors.navyDeep, colors.navyDeeper]}
-      start={{ x: 0.1, y: 0 }}
-      end={{ x: 0.9, y: 1 }}
-      style={styles.root}
-    >
+    <View style={styles.root}>
       {/* Tapping it skips to the end — someone opening the app to check a score
           at half time should not have to sit through a goal first. */}
       <GoalIntro onDone={onDone} />
-    </LinearGradient>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
+  root: { flex: 1, backgroundColor: colors.navyDeeper },
 });

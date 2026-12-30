@@ -25,14 +25,13 @@ const LOGO = 'https://images.fotmob.com/image_resources/logo/teamlogo';
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 // When a ground has no photo, this stands in for it: a stylised pitch in the
-// club's colours — halfway line, centre circle, mown stripes — with a stadium
+// app's header colour — halfway line, centre circle, mown stripes — with a stadium
 // mark set into it, rather than a flat gradient. A designed empty state, so a
 // missing photo still looks intentional instead of blank.
-function StadiumBackdrop({ a, b }: { a: string; b: string }) {
+function StadiumBackdrop({ color }: { color: string }) {
   const chalk = 'rgba(255,255,255,0.12)';
   return (
-    <View style={StyleSheet.absoluteFill}>
-      <LinearGradient colors={[a, b]} start={{ x: 0.1, y: 0 }} end={{ x: 0.9, y: 1 }} style={StyleSheet.absoluteFill} />
+    <View style={[StyleSheet.absoluteFill, { backgroundColor: color }]}>
       <Svg width="100%" height="100%" viewBox="0 0 100 70" preserveAspectRatio="xMidYMid slice" style={StyleSheet.absoluteFill}>
         {Array.from({ length: 7 }, (_, i) => (i % 2 ? null : <Rect key={i} x={0} y={i * 10} width={100} height={10} fill="rgba(255,255,255,0.03)" />))}
         <Line x1={0} y1={35} x2={100} y2={35} stroke={chalk} strokeWidth={0.5} />
@@ -56,6 +55,7 @@ export default function VenueScreen() {
   const [v, setV] = useState<VenueView | null>(() => cachedVenue(String(name || ''), String(teamId || '')) || null);
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
+  const [pastHero, setPastHero] = useState(false);
 
   useEffect(() => {
     let on = true;
@@ -86,15 +86,15 @@ export default function VenueScreen() {
 
   return (
     <View style={styles.root}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: insets.bottom + 28 }}>
+      <ScrollView onScroll={(e) => setPastHero(e.nativeEvent.contentOffset.y > 250)} scrollEventThrottle={32} contentContainerStyle={{ paddingBottom: insets.bottom + 28 }}>
         <View style={[styles.hero, { height: 250 + insets.top }]}>
           {v.photo ? (
             <Image source={{ uri: v.photo }} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} cachePolicy="memory-disk" />
           ) : (
-            <StadiumBackdrop a={t.headerA} b={t.headerB} />
+            <StadiumBackdrop color={t.header} />
           )}
           <LinearGradient colors={['rgba(0,0,0,0.45)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0.85)']} locations={[0, 0.35, 1]} style={StyleSheet.absoluteFill} />
-          <View style={[styles.back, { top: insets.top + 8 }]}><BackButton /></View>
+          <View style={[styles.back, { top: insets.top + 8 }]}><BackButton backed /></View>
           <View style={styles.heroBottom}>
             <Text style={styles.name} numberOfLines={2}>{v.name}</Text>
             {v.city || v.about ? (
@@ -181,13 +181,15 @@ export default function VenueScreen() {
           </Pressable>
         </View>
       </ScrollView>
+      {/* Once the photo has gone, something dark has to stay behind the clock. */}
+      {pastHero ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top, backgroundColor: t.header }} /> : null}
     </View>
   );
 }
 
 const makeStyles = (t: Theme) => StyleSheet.create({
   root: { flex: 1, backgroundColor: t.bg },
-  hero: { justifyContent: 'flex-end', overflow: 'hidden', backgroundColor: t.headerA },
+  hero: { justifyContent: 'flex-end', overflow: 'hidden', backgroundColor: t.header },
   back: { position: 'absolute', left: 16 },
   heroBottom: { paddingHorizontal: 16, paddingBottom: 18 },
   name: { color: '#fff', fontFamily: fonts.bold, fontSize: 26, lineHeight: 31 },
@@ -195,7 +197,7 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   city: { color: 'rgba(255,255,255,0.8)', fontSize: 14, fontFamily: fonts.medium, flexShrink: 1 },
   body: { padding: 14, gap: 12 },
   card: { padding: 16 },
-  clubCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: t.card, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: t.cardBorder, paddingHorizontal: 16, paddingVertical: 12 },
+  clubCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: t.card, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12 },
   clubLbl: { color: t.mute, fontSize: 12, fontFamily: fonts.medium },
   clubName: { color: t.text, fontSize: 15, fontFamily: fonts.semibold, marginTop: 1 },
   factsCard: { flexDirection: 'row', flexWrap: 'wrap', padding: 0, overflow: 'hidden' },
@@ -215,10 +217,10 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   mRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.surface },
   mDate: { width: 30, alignItems: 'center' },
   mDay: { color: t.text, fontSize: 16, fontFamily: fonts.rowBold, fontVariant: ['tabular-nums'], includeFontPadding: false },
-  mMon: { color: t.mute, fontSize: 10, fontFamily: fonts.medium, textTransform: 'uppercase', letterSpacing: 0.5 },
+  mMon: { color: t.mute, fontSize: 10, fontFamily: fonts.medium },
   mOpp: { color: t.text, fontSize: 15, fontFamily: fonts.semibold },
   mSub: { color: t.mute, fontSize: 12, fontFamily: fonts.regular, marginTop: 2 },
   mScore: { color: t.text, fontSize: 15, fontFamily: fonts.rowBold, fontVariant: ['tabular-nums'] },
-  mapBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: t.card, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: t.cardBorder, paddingVertical: 14 },
+  mapBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: t.card, borderRadius: 12, paddingVertical: 14 },
   mapTxt: { fontSize: 15, fontFamily: fonts.semibold },
 });

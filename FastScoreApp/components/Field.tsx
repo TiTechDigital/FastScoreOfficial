@@ -30,7 +30,7 @@ export default function Field({ label, value, onChangeText, placeholder, secure,
 }
 
 const styles = StyleSheet.create({
-  label: { fontSize: 11, color: colors.grey, fontFamily: fonts.semibold, letterSpacing: 0.9, textTransform: 'uppercase', marginBottom: 6 },
+  label: { fontSize: 11, color: colors.grey, fontFamily: fonts.semibold, marginBottom: 6 },
   input: {
     height: 48, borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingHorizontal: 14,
     fontSize: 15, fontFamily: fonts.regular, color: colors.ink, marginBottom: 16,

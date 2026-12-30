@@ -15,7 +15,6 @@ import Pressable from '../../components/Pressable';
 import PageSkeleton from '../../components/PageSkeleton';
 import BottomSheet from '../../components/BottomSheet';
 import type { ScrollViewInstance } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -263,14 +262,7 @@ export default function CompetitionScreen() {
   const page = shown || view;
 
   const header = (
-    <View style={{ paddingTop: insets.top + 10, paddingHorizontal: 16, paddingBottom: 20, backgroundColor: '#0B1626', overflow: 'hidden' }}>
-      <LinearGradient
-        colors={[t.headerA, t.headerB, t.headerB]}
-        locations={[0, 0.6, 1]}
-        start={{ x: 0.1, y: 0 }}
-        end={{ x: 0.9, y: 1 }}
-        style={StyleSheet.absoluteFill}
-      />
+    <View style={{ paddingTop: insets.top + 4, paddingHorizontal: 16, paddingBottom: 18, backgroundColor: t.header }}>
       <View style={styles.topRow}>
         <BackButton />
       </View>
@@ -321,7 +313,7 @@ export default function CompetitionScreen() {
   const divisionPicker = (
     <BottomSheet visible={pickingDiv} onClose={() => setPickingDiv(false)}>
           <Text style={styles.sheetTitle}>Division</Text>
-          <ScrollView style={{ flexShrink: 1 }} showsVerticalScrollIndicator={false}>
+          <ScrollView style={{ flexShrink: 1 }}>
             {divisions.map((d, i, a) => {
               const on = d === division;
               const count = view.fixtures.filter((m) => m.division === d).length
@@ -348,7 +340,7 @@ export default function CompetitionScreen() {
   const picker = (
     <BottomSheet visible={picking} onClose={() => setPicking(false)}>
           <Text style={styles.sheetTitle}>Season</Text>
-          <ScrollView style={{ flexShrink: 1 }} showsVerticalScrollIndicator={false}>
+          <ScrollView style={{ flexShrink: 1 }}>
             {seasons.map((sName, i) => {
               const on = sName === view.season;
               // Who won it, from the same roll of champions the History tab
@@ -770,7 +762,7 @@ export default function CompetitionScreen() {
         style={{ flex: 1 }}
       >
         {tabs.map((x) => (
-          <ScrollView key={x.id} style={{ width }} contentContainerStyle={styles.page} showsVerticalScrollIndicator={false}>
+          <ScrollView key={x.id} style={{ width }} contentContainerStyle={styles.page}>
             {pageFor(x.id)}
           </ScrollView>
         ))}
@@ -793,12 +785,12 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   // height than the single grey label it replaces.
   blockHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
   divisionTag: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
-  divisionTxt: { fontSize: 11, fontFamily: fonts.bold, letterSpacing: 0.5, textTransform: 'uppercase' },
+  divisionTxt: { fontSize: 11, fontFamily: fonts.bold },
   match: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.surface },
   timeCol: { width: 40, alignItems: 'center', justifyContent: 'center' },
   time: { fontSize: 13, fontFamily: fonts.rowMedium, color: t.sub, fontVariant: ['tabular-nums'] },
-  timeSub: { fontSize: 9, fontFamily: fonts.rowBold, letterSpacing: 0.4, marginTop: 1 },
-  dayHead: { fontSize: 12, fontFamily: fonts.semibold, color: t.mute, letterSpacing: 0.4, textTransform: 'uppercase', marginBottom: 2 },
+  timeSub: { fontSize: 10, fontFamily: fonts.rowBold, marginTop: 1 },
+  dayHead: { fontSize: 12, fontFamily: fonts.semibold, color: t.mute, marginBottom: 2 },
   vRule: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch', marginVertical: 2 },
   side: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   // 13.5, the size every other primary name on this screen uses (playerName,
@@ -818,7 +810,7 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   tieSide: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   tieName: { flex: 1, fontSize: 14, fontFamily: fonts.semibold, color: t.text },
   tieThrough: { fontFamily: fonts.bold },
-  tieCaret: { fontSize: 9 },
+  tieCaret: { fontSize: 10 },
   tieScore: { fontFamily: fonts.rowBold, fontSize: 15, lineHeight: 18, color: t.text, fontVariant: ['tabular-nums'], minWidth: 16, textAlign: 'right', includeFontPadding: false },
   legs: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 2, paddingLeft: 28 },
   leg: {},
@@ -840,7 +832,7 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   zoneHead: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   zoneDot: { width: 14, height: 14, borderRadius: 4 },
   zoneTitle: { flex: 1, color: t.text, fontSize: 14, fontFamily: fonts.semibold },
-  zoneSub: { color: t.mute, fontSize: 12, fontFamily: fonts.medium, letterSpacing: 0.3, textTransform: 'uppercase', marginTop: 8, marginBottom: 2 },
+  zoneSub: { color: t.mute, fontSize: 12, fontFamily: fonts.medium, marginTop: 8, marginBottom: 2 },
   championName: { fontSize: 17, fontFamily: fonts.bold, color: t.text },
   seasonNote: { fontSize: 12, fontFamily: fonts.regular, color: t.mute, lineHeight: 17, paddingHorizontal: 2 },
 });

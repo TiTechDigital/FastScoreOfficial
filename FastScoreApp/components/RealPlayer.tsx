@@ -12,7 +12,6 @@ import { View, Text, ScrollView, StyleSheet, useWindowDimensions, NativeSyntheti
 import { Image } from 'expo-image';
 import Pressable from './Pressable';
 import type { ScrollViewInstance } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Polyline, Polygon, Line, Circle } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from 'expo-router';
@@ -24,7 +23,6 @@ import { teamNavForId, teamNavForName } from '../data/team';
 import { rowTier } from '../data/tier';
 import TeamLogo from './TeamLogo';
 import TrophyLogo from './TrophyLogo';
-import Stripe from './Stripe';
 import SeasonStats from './SeasonStats';
 import { playerTeamLogo, parentClub, keeperSeasons, keeperComps, type PlayerView, type PlayerSeason, type KeeperSeason, type MarketValuePoint } from '../data/player';
 import { fmbLeagueLogo } from '../data/fmb';
@@ -567,7 +565,7 @@ export default function RealPlayer({ view: p }: { view: PlayerView }) {
 
   return (
     <View style={styles.root}>
-      <LinearGradient colors={[t.headerA, t.headerB, t.headerB]} locations={[0, 0.6, 1]} start={{ x: 0.1, y: 0 }} end={{ x: 0.9, y: 1 }} style={{ paddingTop: insets.top + 10, paddingHorizontal: 16, paddingBottom: 20 }}>
+      <View style={{ paddingTop: insets.top + 4, paddingHorizontal: 16, paddingBottom: 18, backgroundColor: t.header }}>
         <View style={styles.topRow}>
           <BackButton />
           <View style={{ flex: 1 }} />
@@ -582,7 +580,7 @@ export default function RealPlayer({ view: p }: { view: PlayerView }) {
                 onError={() => setShot((n) => n + 1)}
               />
             ) : (
-              <Stripe a="rgba(255,255,255,0.18)" b="rgba(255,255,255,0.08)" step={12} label="photo" labelColor="rgba(255,255,255,0.7)" />
+              <MaterialCommunityIcons name="account" size={56} color="rgba(255,255,255,0.4)" />
             )}
           </View>
           <View style={{ flex: 1 }}>
@@ -618,7 +616,7 @@ export default function RealPlayer({ view: p }: { view: PlayerView }) {
             </View>
           </View>
         </View>
-      </LinearGradient>
+      </View>
 
       <UnderlineTabs tabs={tabDefs} active={tab} onSelect={goToTab} />
 
@@ -633,7 +631,7 @@ export default function RealPlayer({ view: p }: { view: PlayerView }) {
         style={{ flex: 1 }}
       >
         {tabDefs.map((tb) => (
-          <ScrollView key={tb.id} style={{ width }} scrollEnabled={!chartHeld} showsVerticalScrollIndicator={false} contentContainerStyle={[styles.body, { paddingBottom: 28 }]}>
+          <ScrollView key={tb.id} style={{ width }} scrollEnabled={!chartHeld} contentContainerStyle={[styles.body, { paddingBottom: 28 }]}>
             {tb.id === 'overview' ? overview : tb.id === 'matches' ? matches : tb.id === 'career' ? career : tb.id === 'transfers' ? transfers : trophies}
           </ScrollView>
         ))}
@@ -645,9 +643,9 @@ export default function RealPlayer({ view: p }: { view: PlayerView }) {
 const makeStyles = (t: Theme) => StyleSheet.create({
   root: { flex: 1, backgroundColor: t.bg },
   topRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 },
-  eyebrow: { flex: 1, color: 'rgba(255,255,255,0.6)', fontSize: 11, letterSpacing: 0.4, textTransform: 'uppercase', fontFamily: fonts.medium },
+  eyebrow: { flex: 1, color: 'rgba(255,255,255,0.6)', fontSize: 11, fontFamily: fonts.medium },
   idRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  photo: { width: 76, height: 76, borderRadius: 38, overflow: 'hidden', borderWidth: 3, borderColor: 'rgba(255,255,255,0.14)', backgroundColor: 'rgba(255,255,255,0.08)' },
+  photo: { width: 76, height: 76, borderRadius: 38, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.10)' },
   name: { color: '#fff', fontFamily: fonts.bold, fontSize: 22, letterSpacing: -0.3, lineHeight: 27 },
   teamRow: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 6 },
   teamName: { flexShrink: 1, color: 'rgba(255,255,255,0.85)', fontSize: 13, fontFamily: fonts.semibold },
@@ -664,12 +662,12 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   bareTxt: { fontSize: 12, color: t.mute, fontFamily: fonts.regular, lineHeight: 18 },
   infoGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 16, paddingTop: 14, paddingBottom: 2 },
   infoCell: { width: '50%', paddingRight: 8, marginBottom: 12 },
-  infoLabel: { fontSize: 11, letterSpacing: 0.4, textTransform: 'uppercase', color: t.mute, fontFamily: fonts.medium },
+  infoLabel: { fontSize: 11, color: t.mute, fontFamily: fonts.medium },
   infoValue: { fontSize: 14, fontFamily: fonts.semibold, color: t.text, marginTop: 1 },
 
   tableCard: { paddingHorizontal: 14, paddingTop: 14, paddingBottom: 12 },
   head: { flexDirection: 'row', alignItems: 'center', paddingBottom: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.surface },
-  headCell: { fontSize: 10, fontFamily: fonts.semibold, letterSpacing: 0.3, textTransform: 'uppercase', color: t.mute },
+  headCell: { fontSize: 10, fontFamily: fonts.semibold, color: t.mute },
   cell: { width: 34, textAlign: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 9, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.surface },
   rowLeft: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -680,7 +678,7 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   compName: { fontSize: 13, fontFamily: fonts.semibold, color: t.text },
   val: { fontFamily: fonts.rowBold, fontSize: 13, lineHeight: 16, color: t.text, fontVariant: ['tabular-nums'], includeFontPadding: false },
   totalRow: { borderBottomWidth: 0, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: t.cardBorder, marginTop: 2 },
-  totalLabel: { fontSize: 11, letterSpacing: 0.4, textTransform: 'uppercase', color: t.mute, fontFamily: fonts.semibold },
+  totalLabel: { fontSize: 11, color: t.mute, fontFamily: fonts.semibold },
 
   traitNote: { fontSize: 11, color: t.mute, fontFamily: fonts.regular, marginBottom: 10 },
   traitRow: { flexDirection: 'row', alignItems: 'center', gap: 9, marginBottom: 9 },
@@ -702,7 +700,7 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   mRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.surface },
   mDate: { width: 30, alignItems: 'center' },
   mDay: { color: t.text, fontSize: 16, fontFamily: fonts.rowBold, fontVariant: ['tabular-nums'], includeFontPadding: false },
-  mMon: { color: t.mute, fontSize: 10, fontFamily: fonts.medium, textTransform: 'uppercase', letterSpacing: 0.5 },
+  mMon: { color: t.mute, fontSize: 10, fontFamily: fonts.medium },
   mTop: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
   mOpp: { flexShrink: 1, color: t.text, fontSize: 15, fontFamily: fonts.semibold },
   mSub: { color: t.mute, fontSize: 12, fontFamily: fonts.regular, marginTop: 2 },
@@ -714,7 +712,7 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   recTop: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   oppName: { flexShrink: 1, fontSize: 13, fontFamily: fonts.semibold, color: t.text },
   starMan: { flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: 'rgba(200,144,26,0.18)', paddingHorizontal: 4, paddingVertical: 1.5, borderRadius: 4 },
-  starManTxt: { color: '#D9A23A', fontSize: 9, fontFamily: fonts.bold, letterSpacing: 0.4, textTransform: 'uppercase' },
+  starManTxt: { color: '#D9A23A', fontSize: 10, fontFamily: fonts.bold },
   meta: { flexShrink: 1, fontSize: 10, color: t.mute, fontFamily: fonts.regular },
   marks: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 5 },
   mark: { flexDirection: 'row', alignItems: 'center', gap: 4 },
@@ -730,7 +728,7 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   recBottom: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   recRight: { alignItems: 'flex-end', gap: 3, minWidth: 40 },
   mins: { fontSize: 10, color: t.mute, fontFamily: fonts.medium, fontVariant: ['tabular-nums'] },
-  dnp: { fontSize: 10, color: t.mute, fontFamily: fonts.semibold, letterSpacing: 0.5 },
+  dnp: { fontSize: 10, color: t.mute, fontFamily: fonts.semibold },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   chipTxt: { fontSize: 11, fontFamily: fonts.bold, color: t.text },
   pipCard: { width: 6, height: 9, borderRadius: 1.5 },

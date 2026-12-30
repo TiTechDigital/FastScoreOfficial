@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, ScrollView, SectionList, ActivityIndicator, StyleSheet, RefreshControl, Animated, Easing } from 'react-native';
+import { View, Text, ScrollView, SectionList, ActivityIndicator, StyleSheet, RefreshControl, Animated } from 'react-native';
 import Pressable from '../../components/Pressable';
-import { LinearGradient } from 'expo-linear-gradient';
+import IconButton from '../../components/IconButton';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { router } from 'expo-router';
+import { router, useScrollToTop } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import MatchRow from '../../components/MatchRow';
 import SkeletonRows from '../../components/SkeletonRows';
@@ -22,11 +22,9 @@ import { prefetchMatches } from '../../data/prefetch';
 import { useApi, useStream } from '../../data/useApi';
 import { rowTier } from '../../data/tier';
 import { select } from '../../data/haptics';
-import { useReducedMotion } from '../../data/a11y';
 import { tourRef, maybeStartTour } from '../../data/tour';
 import { fonts } from '../../theme';
 import type { Theme } from '../../theme/theme';
-import { rgba } from '../../theme/theme';
 import { useTabBarInset } from './_layout';
 import Wordmark from '../../components/Wordmark';
 import { adSectionBreaks } from '../../data/ads';
@@ -56,23 +54,6 @@ const dayName = (idx: number) => {
   return `${DOW[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]}`;
 };
 
-/** The LIVE button's dot, breathing so the button reads as live. */
-function PulseDot({ color }: { color: string }) {
-  const reduced = useReducedMotion();
-  const v = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    // Reduce Motion: a steady dot, no breathing.
-    if (reduced) { v.setValue(0); return; }
-    const a = Animated.loop(Animated.sequence([
-      Animated.timing(v, { toValue: 1, duration: 700, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
-      Animated.timing(v, { toValue: 0, duration: 700, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
-    ]));
-    a.start();
-    return () => a.stop();
-  }, [v, reduced]);
-  return <Animated.View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: color, opacity: v.interpolate({ inputRange: [0, 1], outputRange: [1, 0.3] }) }} />;
-}
-
 export default function Home() {
   return <MatchesScreen />;
 }
@@ -84,6 +65,9 @@ export default function Home() {
 export function MatchesScreen({ liveOnly = false }: { liveOnly?: boolean }) {
   const insets = useSafeAreaInsets();
   const tabInset = useTabBarInset();
+  // A second tap on the tab you are on goes back to the top.
+  const listRef = useRef<any>(null);
+  useScrollToTop(listRef);
   const { sport, setSport } = useStore();
   const t = useTheme();
   const styles = useMemo(() => makeStyles(t), [t]);
@@ -376,19 +360,19 @@ export function MatchesScreen({ liveOnly = false }: { liveOnly?: boolean }) {
 
   return (
     <View style={styles.root}>
-      <LinearGradient colors={[t.headerA, t.headerB]} start={{ x: 0.1, y: 0 }} end={{ x: 0.9, y: 1 }} style={{ paddingTop: insets.top + 12, paddingHorizontal: 16, paddingBottom: 14 }}>
+      <View style={{ paddingTop: insets.top + 4, paddingHorizontal: 16, paddingBottom: 4, backgroundColor: t.header }}>
         {/* The gap under the title belongs to the sport pills; with one sport
             they are not drawn, and the gap left alone sat above the dates. */}
         <View style={[styles.brandRow, SPORTS_SHOWN.length > 1 && { marginBottom: 16 }]}>
           <View style={{ flex: 1 }}><Wordmark size={26} /></View>
-          <Pressable ref={mark('search')} style={styles.iconBtn} onPress={() => router.push('/search')} accessibilityRole="button" accessibilityLabel="Search">
-            <SearchIcon size={16} color="#fff" strokeWidth={2} />
-          </Pressable>
+          <IconButton ref={mark('search')} onPress={() => router.push('/search')} accessibilityLabel="Search">
+            <SearchIcon size={22} color="#fff" strokeWidth={1.9} />
+          </IconButton>
           {/* The bell opens the notification settings — it used to be a picture
               of a button that did nothing. */}
-          <Pressable ref={mark('bell')} style={styles.iconBtn} onPress={() => router.push({ pathname: '/settings', params: { open: 'notifications' } })} accessibilityRole="button" accessibilityLabel="Notifications">
-            <BellIcon size={15} color="#fff" />
-          </Pressable>
+          <IconButton ref={mark('bell')} style={styles.lastIcon} onPress={() => router.push({ pathname: '/settings', params: { open: 'notifications' } })} accessibilityLabel="Notifications">
+            <BellIcon size={22} color="#fff" strokeWidth={1.9} />
+          </IconButton>
         </View>
         {/* One sport is not a choice: with only football enabled the row is a
             single pill that does nothing, so it is not drawn at all. It comes
@@ -401,7 +385,7 @@ export function MatchesScreen({ liveOnly = false }: { liveOnly?: boolean }) {
             ))}
           </ScrollView>
         ) : null}
-      </LinearGradient>
+      </View>
 
       {/* The filter row, laid out the way the big score apps do it: All and
           Live as tabs on the left, one day at a time on the right — arrows to
@@ -428,12 +412,10 @@ export function MatchesScreen({ liveOnly = false }: { liveOnly?: boolean }) {
                 accessibilityRole="tab"
                 accessibilityState={{ selected: on }}
               >
-                {i === 1 ? <PulseDot color={t.live} /> : null}
+                {i === 1 ? <View style={[styles.liveDot, { backgroundColor: t.live }]} /> : null}
                 <Text style={[styles.tabTxt, { color: on ? (i === 1 ? t.live : t.text) : t.mute }]}>{tb.label}</Text>
                 {i === 1 && liveCount && dateIdx !== -1 && day === TODAY_IDX ? (
-                  <View style={[styles.tabCount, { backgroundColor: rgba(t.live, 0.14) }]}>
-                    <Text style={[styles.tabCountTxt, { color: t.live }]}>{liveCount}</Text>
-                  </View>
+                  <Text style={[styles.tabCountTxt, { color: t.live }]}>{liveCount}</Text>
                 ) : null}
               </Pressable>
             );
@@ -472,7 +454,7 @@ export function MatchesScreen({ liveOnly = false }: { liveOnly?: boolean }) {
 
       <BottomSheet visible={daysOpen} onClose={() => setDaysOpen(false)} maxHeightRatio={0.7}>
         <Text style={styles.sheetTitle}>Choose a day</Text>
-        <ScrollView showsVerticalScrollIndicator={false}>
+        <ScrollView>
           {days.map((d) => {
             const on = dateIdx === d.idx;
             const off = d.idx - TODAY_IDX;
@@ -483,15 +465,11 @@ export function MatchesScreen({ liveOnly = false }: { liveOnly?: boolean }) {
                 onPress={() => { setDaysOpen(false); pickDay(d.idx); }}
                 style={[styles.dayRow, { borderBottomColor: t.divider }]}
               >
-                <View style={[styles.dayBadge, { backgroundColor: on ? t.accent : t.surface }]}>
-                  <Text style={[styles.dayBadgeDow, { color: on ? t.onAccent : t.mute }]}>{DOW[dd.getDay()]}</Text>
-                  <Text style={[styles.dayBadgeNum, { color: on ? t.onAccent : t.text }]}>{dd.getDate()}</Text>
-                </View>
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.dayRowTxt, { color: on ? t.accent : t.text }]}>
                     {off === 0 ? 'Today' : off === 1 ? 'Tomorrow' : off === -1 ? 'Yesterday' : `${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][dd.getDay()]}`}
                   </Text>
-                  <Text style={[styles.dayRowSub, { color: t.mute }]}>{`${dd.getDate()} ${MON[dd.getMonth()]} ${dd.getFullYear()}`}</Text>
+                  <Text style={[styles.dayRowSub, { color: t.mute }]}>{`${Math.abs(off) <= 1 ? `${DOW[dd.getDay()]} ` : ''}${dd.getDate()} ${MON[dd.getMonth()]} ${dd.getFullYear()}`}</Text>
                 </View>
                 {on ? <MaterialCommunityIcons name="check" size={20} color={t.accent} /> : null}
               </Pressable>
@@ -519,6 +497,8 @@ export function MatchesScreen({ liveOnly = false }: { liveOnly?: boolean }) {
           competitions, and mounting them all at once is what made the screen
           stutter however fast the fetch was. */}
       <SectionList
+        ref={listRef}
+        scrollIndicatorInsets={{ bottom: tabInset }}
         sections={listSections}
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={onPull} tintColor={t.mute} colors={[t.accent]} progressBackgroundColor={t.card} />}
         keyExtractor={(item: any, index) => (item?.key ? String(item.key) : item?.nav?.id ? String(item.nav.id) : `row-${index}`)}
@@ -528,7 +508,6 @@ export function MatchesScreen({ liveOnly = false }: { liveOnly?: boolean }) {
         viewabilityConfig={viewabilityConfig}
         onViewableItemsChanged={onViewableItemsChanged}
         stickySectionHeadersEnabled={false}
-        showsVerticalScrollIndicator={false}
         contentContainerStyle={[styles.body, { paddingBottom: tabInset }]}
         initialNumToRender={14}
         maxToRenderPerBatch={12}
@@ -566,14 +545,15 @@ export function MatchesScreen({ liveOnly = false }: { liveOnly?: boolean }) {
 
 const makeStyles = (t: Theme) => StyleSheet.create({
   root: { flex: 1, backgroundColor: t.bg },
-  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  iconBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
-  filterRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, backgroundColor: t.card, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.cardBorder, zIndex: 2, ...t.shadow1 },
+  brandRow: { flexDirection: 'row', alignItems: 'center' },
+  // Pulled out so the bell itself, not its target, sits on the screen margin.
+  lastIcon: { marginRight: -11 },
+  filterRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, backgroundColor: t.card, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.cardBorder },
   tabs: { flexDirection: 'row', alignSelf: 'stretch', gap: 22 },
   tab: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 48 },
-  tabTxt: { fontSize: 14, fontFamily: fonts.bold, letterSpacing: 0.2 },
-  tabCount: { minWidth: 20, height: 18, paddingHorizontal: 5, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
-  tabCountTxt: { fontSize: 11, fontFamily: fonts.bold, fontVariant: ['tabular-nums'] },
+  liveDot: { width: 7, height: 7, borderRadius: 4 },
+  tabTxt: { fontSize: 14, fontFamily: fonts.bold },
+  tabCountTxt: { fontSize: 14, fontFamily: fonts.bold, fontVariant: ['tabular-nums'] },
   // 1pt bar anchored at the left; translateX positions it and scaleX stretches
   // it to the active tab's width, both on the native driver. transformOrigin left
   // so the scale grows rightward from the bar's left edge, not from its centre.
@@ -583,19 +563,16 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   dateMid: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 34, paddingHorizontal: 4, minWidth: 92, justifyContent: 'center' },
   dateTxt: { fontSize: 14, fontFamily: fonts.semibold },
   sheetTitle: { fontFamily: fonts.bold, fontSize: 18, color: t.text, letterSpacing: -0.3, marginBottom: 6 },
-  dayRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth },
-  dayBadge: { width: 42, height: 42, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  dayBadgeDow: { fontSize: 10, fontFamily: fonts.semibold, letterSpacing: 0.5, textTransform: 'uppercase' },
-  dayBadgeNum: { fontSize: 16, fontFamily: fonts.bold, fontVariant: ['tabular-nums'], includeFontPadding: false },
+  dayRow: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 56, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },
   dayRowTxt: { fontSize: 15, fontFamily: fonts.semibold },
   dayRowSub: { fontSize: 12, fontFamily: fonts.regular, marginTop: 1 },
-  body: { padding: 14, paddingBottom: 24 },
-  // The Card that used to wrap each section's rows is gone — SectionList renders
-  // rows as siblings, so the card's background, border and rounded ends are
-  // rebuilt per row and closed off on the first and last of each section.
-  rowWrap: { backgroundColor: t.card, borderLeftWidth: StyleSheet.hairlineWidth, borderRightWidth: StyleSheet.hairlineWidth, borderColor: t.cardBorder },
-  rowWrapFirst: { borderTopWidth: StyleSheet.hairlineWidth, borderTopLeftRadius: 12, borderTopRightRadius: 12, overflow: 'hidden' },
-  rowWrapLast: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomLeftRadius: 12, borderBottomRightRadius: 12, marginBottom: 16, overflow: 'hidden' },
+  body: { paddingTop: 6, paddingBottom: 24 },
+  // Rows run edge to edge, closed off by a hairline above the first and below
+  // the last: the plain list both platforms use, and it gives club names the
+  // width a boxed card around every competition was taking.
+  rowWrap: { backgroundColor: t.card, borderColor: t.divider },
+  rowWrapFirst: { borderTopWidth: StyleSheet.hairlineWidth },
+  rowWrapLast: { borderBottomWidth: StyleSheet.hairlineWidth, marginBottom: 12 },
   countBar: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 2 },
   countTxt: { flex: 1, fontSize: 13, color: t.mute, fontFamily: fonts.medium },
   countLive: { color: t.live },
@@ -603,10 +580,10 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   state: { alignItems: 'center', paddingVertical: 56, paddingHorizontal: 32, gap: 6 },
   stateTitle: { color: t.text, fontSize: 16, fontFamily: fonts.semibold, marginTop: 8 },
   stateSub: { color: t.mute, fontSize: 13, fontFamily: fonts.regular, textAlign: 'center' },
-  retry: { marginTop: 14, paddingHorizontal: 22, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  retry: { marginTop: 14, paddingHorizontal: 22, height: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   retryTxt: { fontSize: 14, fontFamily: fonts.semibold },
-  secHead: { flexDirection: 'row', alignItems: 'center', gap: 9, marginBottom: 8 },
-  secName: { fontSize: 13, fontFamily: fonts.semibold, color: t.text },
+  secHead: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingHorizontal: 16 },
+  secName: { fontSize: 14, fontFamily: fonts.semibold, color: t.text },
   secCountryRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 1 },
-  secCountry: { fontSize: 11, color: t.mute, letterSpacing: 0.6, textTransform: 'uppercase', fontFamily: fonts.medium },
+  secCountry: { fontSize: 12, color: t.mute, fontFamily: fonts.regular },
 });

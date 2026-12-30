@@ -17,7 +17,6 @@ import Pressable from '../../components/Pressable';
 import { toggle as hapticToggle } from '../../data/haptics';
 import SkeletonRows from '../../components/SkeletonRows';
 import type { ScrollViewInstance } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -283,7 +282,7 @@ export default function TeamScreen() {
     // If it does not come, a plain explanation and a way to try again.
     return (
       <View style={styles.root}>
-        <LinearGradient colors={[t.headerA, t.headerB]} start={{ x: 0.1, y: 0 }} end={{ x: 0.9, y: 1 }} style={{ paddingTop: insets.top + 10, paddingHorizontal: 16, paddingBottom: 20 }}>
+        <View style={{ paddingTop: insets.top + 4, paddingHorizontal: 16, paddingBottom: 18, backgroundColor: t.header }}>
           <BackButton />
           <View style={styles.skelHead}>
             <View style={styles.skelCrest} />
@@ -292,7 +291,7 @@ export default function TeamScreen() {
               <View style={[styles.skelBar, { width: 90, height: 11 }]} />
             </View>
           </View>
-        </LinearGradient>
+        </View>
         {looking ? (
           <View style={{ padding: 14 }}><SkeletonRows count={8} /></View>
         ) : (
@@ -312,14 +311,7 @@ export default function TeamScreen() {
   }
 
   const header = (
-    <View style={{ paddingTop: insets.top + 10, paddingHorizontal: 16, paddingBottom: 20, backgroundColor: '#0B1626', overflow: 'hidden' }}>
-      <LinearGradient
-        colors={[t.headerA, t.headerB, t.headerB]}
-        locations={[0, 0.6, 1]}
-        start={{ x: 0.1, y: 0 }}
-        end={{ x: 0.9, y: 1 }}
-        style={StyleSheet.absoluteFill}
-      />
+    <View style={{ paddingTop: insets.top + 4, paddingHorizontal: 16, paddingBottom: 18, backgroundColor: t.header }}>
       <View style={styles.topRow}>
         <BackButton />
         {/* Which club this is, not just that it is one: a women's or youth
@@ -675,7 +667,7 @@ export default function TeamScreen() {
         style={{ flex: 1 }}
       >
         {tabs.map((x) => (
-          <ScrollView key={x.id} style={{ width }} contentContainerStyle={styles.page} showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={pulling} onRefresh={reload} tintColor={t.mute} colors={[t.accent]} progressBackgroundColor={t.card} />}>
+          <ScrollView key={x.id} style={{ width }} contentContainerStyle={styles.page} refreshControl={<RefreshControl refreshing={pulling} onRefresh={reload} tintColor={t.mute} colors={[t.accent]} progressBackgroundColor={t.card} />}>
             {pageFor(x.id)}
           </ScrollView>
         ))}
@@ -756,7 +748,7 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   mRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.surface },
   mDate: { width: 30, alignItems: 'center' },
   mDay: { color: t.text, fontSize: 16, fontFamily: fonts.rowBold, fontVariant: ['tabular-nums'], includeFontPadding: false },
-  mMon: { color: t.mute, fontSize: 10, fontFamily: fonts.medium, textTransform: 'uppercase', letterSpacing: 0.5 },
+  mMon: { color: t.mute, fontSize: 10, fontFamily: fonts.medium },
   mOpp: { color: t.text, fontSize: 15, fontFamily: fonts.semibold },
   mSub: { color: t.mute, fontSize: 12, fontFamily: fonts.regular, marginTop: 2 },
   mScore: { minWidth: 44, height: 26, borderRadius: 7, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
@@ -777,18 +769,18 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   state: { alignItems: 'center', paddingVertical: 56, paddingHorizontal: 32, gap: 6 },
   stateTitle: { color: t.text, fontSize: 16, fontFamily: fonts.semibold, marginTop: 8 },
   stateSub: { color: t.mute, fontSize: 13, fontFamily: fonts.regular, textAlign: 'center' },
-  retry: { marginTop: 14, paddingHorizontal: 22, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  retry: { marginTop: 14, paddingHorizontal: 22, height: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   retryTxt: { fontSize: 14, fontFamily: fonts.semibold },
   root: { flex: 1, backgroundColor: t.bg },
   note: { color: t.mute, fontSize: 13, fontFamily: fonts.regular, textAlign: 'center', paddingHorizontal: 32 },
   topRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 },
-  eyebrow: { flex: 1, color: 'rgba(255,255,255,0.6)', fontSize: 11, letterSpacing: 0.4, textTransform: 'uppercase', fontFamily: fonts.medium },
+  eyebrow: { flex: 1, color: 'rgba(255,255,255,0.6)', fontSize: 11, fontFamily: fonts.medium },
   idRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   crest: { width: 64, height: 64, alignItems: 'center', justifyContent: 'center' },
   name: { color: '#fff', fontFamily: fonts.bold, fontSize: 22, letterSpacing: -0.3, lineHeight: 27 },
   sub: { color: 'rgba(255,255,255,0.7)', fontSize: 13, fontFamily: fonts.semibold, marginTop: 3 },
   formRow: { flexDirection: 'row', gap: 4, marginTop: 8 },
-  standRow: { flexDirection: 'row', marginTop: 16, paddingVertical: 10, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.07)' },
+  standRow: { flexDirection: 'row', marginTop: 16, paddingTop: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.18)' },
   headStat: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   headStatRule: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: 'rgba(255,255,255,0.18)' },
   headStatVal: { color: '#fff', fontFamily: fonts.rowBold, fontSize: 18, fontVariant: ['tabular-nums'] },

@@ -185,7 +185,7 @@ function makeStyles(t: Theme) {
   return StyleSheet.create({
     card: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 12 },
     head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-    state: { fontSize: 11, fontFamily: fonts.bold, color: t.sub, letterSpacing: 0.3 },
+    state: { fontSize: 11, fontFamily: fonts.bold, color: t.sub },
     legend: { flexDirection: 'row', alignItems: 'center', marginTop: 8, marginBottom: 2 },
     dot: { width: 8, height: 8, borderRadius: 4, marginRight: 5 },
     legendText: { fontSize: 11, fontFamily: fonts.bold, color: t.mute },

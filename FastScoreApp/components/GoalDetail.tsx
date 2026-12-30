@@ -380,6 +380,6 @@ const styles = StyleSheet.create({
   ring: { position: 'absolute', width: 18, height: 18, borderRadius: 9, backgroundColor: 'rgba(255,225,77,0.35)' },
   stats: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', rowGap: 8 },
   stat: { width: '50%', gap: 1 },
-  statLabel: { fontSize: 10, fontFamily: fonts.medium, letterSpacing: 0.3, textTransform: 'uppercase' },
+  statLabel: { fontSize: 10, fontFamily: fonts.medium },
   statValue: { fontSize: 13, fontFamily: fonts.rowBold, fontVariant: ['tabular-nums'] },
 });

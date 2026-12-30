@@ -225,7 +225,7 @@ const styles = StyleSheet.create({
   // be. Nothing else occupies the middle of the bottom edge.
   jersey: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   jerseyShape: { position: 'absolute', top: -2, left: -2 },
-  jerseyNum: { fontFamily: fonts.rowBold, fontSize: 12.5, marginTop: 3, fontVariant: ['tabular-nums'], includeFontPadding: false },
+  jerseyNum: { fontFamily: fonts.rowBold, fontSize: 13, marginTop: 3, fontVariant: ['tabular-nums'], includeFontPadding: false },
   pNum: { fontFamily: fonts.rowMedium, color: 'rgba(255,255,255,0.7)' },
   // One corner each, nothing overlapping anything: goal top-left, rating
   // top-right, assist bottom-left, subbed-off bottom-right, shirt number centred

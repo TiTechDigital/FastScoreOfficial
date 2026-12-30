@@ -293,7 +293,7 @@ const styles = StyleSheet.create({
   // ("Postp.") shrinks to fit rather than wrapping.
   timeCol: { width: 48, alignItems: 'center', justifyContent: 'center' },
   time: { fontSize: 13, lineHeight: 16, includeFontPadding: false, textAlign: 'center', fontVariant: ['tabular-nums'] },
-  timeSub: { fontSize: 9, lineHeight: 11, fontFamily: fonts.rowBold, letterSpacing: 0.4, marginTop: 1, includeFontPadding: false },
+  timeSub: { fontSize: 10, lineHeight: 11, fontFamily: fonts.rowBold, marginTop: 1, includeFontPadding: false },
   // The thin column rules that give the row its structure: time | match | star.
   vRule: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch', marginVertical: 4 },
   star: { width: 46, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', marginVertical: -10 },
@@ -315,7 +315,7 @@ const styles = StyleSheet.create({
   score: { fontFamily: fonts.rowBold, fontSize: 16, lineHeight: 19, fontVariant: ['tabular-nums'], minWidth: 20, textAlign: 'right', includeFontPadding: false },
   pens: { fontFamily: fonts.rowMedium, fontSize: 11, fontVariant: ['tabular-nums'] },
   through: { fontFamily: fonts.bold },
-  caret: { fontSize: 9, marginLeft: -1 },
+  caret: { fontSize: 10, marginLeft: -1 },
   // Sits behind the team line it belongs to, bleeding a little past it so the
   // light reads as the whole row rather than a box around the name.
   light: { position: 'absolute', left: -8, right: -6, top: -4, bottom: -4, borderRadius: 8 },

@@ -60,10 +60,10 @@ function HouseFeedCard() {
     <Pressable
       onPress={() => router.push(ad.href as any)}
       android_ripple={{ color: t.surface }}
-      style={[styles.card, t.shadow1]}
+      style={styles.card}
     >
-      <View style={[styles.iconWrap, { backgroundColor: t.accentSoft }]}>
-        <MaterialCommunityIcons name={ad.icon} size={22} color={t.accent} />
+      <View style={styles.iconWrap}>
+        <MaterialCommunityIcons name={ad.icon} size={24} color={t.accent} />
       </View>
       <View style={{ flex: 1 }}>
         <View style={styles.titleRow}>
@@ -74,8 +74,8 @@ function HouseFeedCard() {
         </View>
         <Text style={styles.body} numberOfLines={2}>{ad.body}</Text>
       </View>
-      <View style={[styles.cta, { backgroundColor: t.accent }]}>
-        <Text style={[styles.ctaTxt, { color: t.onAccent }]}>{ad.cta}</Text>
+      <View style={styles.cta}>
+        <Text style={[styles.ctaTxt, { color: t.accent }]}>{ad.cta}</Text>
       </View>
     </Pressable>
   );
@@ -111,17 +111,16 @@ export function AdBanner({ style }: { style?: any }) {
 const makeStyles = (t: Theme) => StyleSheet.create({
   card: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
-    backgroundColor: t.card, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: t.cardBorder,
-    paddingVertical: 12, paddingHorizontal: 12, marginBottom: 16,
+    backgroundColor: t.card, paddingVertical: 12, paddingHorizontal: 16, marginBottom: 16,
   },
-  iconWrap: { width: 42, height: 42, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  iconWrap: { width: 28, alignItems: 'center' },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   title: { flexShrink: 1, fontSize: 14, fontFamily: fonts.bold, color: t.text, letterSpacing: -0.1 },
   tag: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1 },
-  tagTxt: { fontSize: 9, fontFamily: fonts.bold, color: t.mute, letterSpacing: 0.4, textTransform: 'uppercase' },
+  tagTxt: { fontSize: 10, fontFamily: fonts.bold, color: t.mute },
   body: { fontSize: 12, fontFamily: fonts.regular, color: t.sub, marginTop: 2, lineHeight: 16 },
-  cta: { paddingHorizontal: 12, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  ctaTxt: { fontSize: 12, fontFamily: fonts.semibold },
+  cta: { height: 44, justifyContent: 'center' },
+  ctaTxt: { fontSize: 13, fontFamily: fonts.semibold },
   banner: {
     flexDirection: 'row', alignItems: 'center', gap: 8,
     minHeight: 52, paddingHorizontal: 14, borderTopWidth: StyleSheet.hairlineWidth,

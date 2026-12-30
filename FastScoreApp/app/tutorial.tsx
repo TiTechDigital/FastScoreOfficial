@@ -8,9 +8,9 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Animated, Easing, useWindowDimensions } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import Pressable from '../components/Pressable';
 import type { ScrollViewInstance } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import Wordmark from '../components/Wordmark';
@@ -103,7 +103,8 @@ export default function Tutorial() {
   };
 
   return (
-    <LinearGradient colors={[t.headerA, t.bg]} start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 0.75 }} style={styles.root}>
+    <View style={styles.root}>
+      <StatusBar style={t.dark ? 'light' : 'dark'} />
       <View style={[styles.top, { paddingTop: insets.top + 8 }]}>
         <View style={styles.brand}>
           <Wordmark size={20} />
@@ -166,7 +167,7 @@ export default function Tutorial() {
         </View>
         <Button label={last ? 'Get started' : 'Next'} onPress={next} style={styles.cta} />
       </View>
-    </LinearGradient>
+    </View>
   );
 }
 
@@ -208,7 +209,7 @@ function WelcomeArt({ t }: { t: Theme }) {
         </View>
         <Animated.View style={[art.wGoal, { opacity: goal }]}>
           <MaterialCommunityIcons name="soccer" size={13} color={t.text} />
-          <Text style={[art.wGoalTxt, { color: t.sub }]}>GOAL · Saka 67'</Text>
+          <Text style={[art.wGoalTxt, { color: t.sub }]}>Goal · Saka 67'</Text>
         </Animated.View>
       </View>
     </View>
@@ -226,7 +227,7 @@ function LiveArt({ t }: { t: Theme }) {
       <View style={[art.card, { backgroundColor: t.card, borderColor: t.cardBorder }]}>
         <View style={art.cardHead}>
           <LiveIcon size={16} color={t.live} />
-          <Text style={[art.cardHeadTxt, { color: t.live }]}>LIVE NOW</Text>
+          <Text style={[art.cardHeadTxt, { color: t.live }]}>Live now</Text>
         </View>
         {rows.map((r, i) => (
           <View key={r.home.name} style={[art.row, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: t.divider }]}>
@@ -359,9 +360,7 @@ function AlertArt({ t }: { t: Theme }) {
 }
 
 function LiveDot({ color }: { color: string }) {
-  const v = useLoop(1000);
-  const o = v.interpolate({ inputRange: [0, 1], outputRange: [1, 0.25] });
-  return <Animated.View style={[art.liveDot, { backgroundColor: color, opacity: o }]} />;
+  return <View style={[art.liveDot, { backgroundColor: color }]} />;
 }
 
 /** 0→1 driven forever; `bounce` runs it back down instead of jumping to 0. */
@@ -404,7 +403,7 @@ const makeStyles = (t: Theme) => StyleSheet.create({
 const art = StyleSheet.create({
   center: { alignItems: 'center', justifyContent: 'center' },
   wMinRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginBottom: 16 },
-  wMin: { fontFamily: fonts.bold, fontSize: 13, letterSpacing: 0.5 },
+  wMin: { fontFamily: fonts.bold, fontSize: 13 },
   wRow: { flexDirection: 'row', alignItems: 'flex-start' },
   wSide: { flex: 1, alignItems: 'center', gap: 8 },
   wTeam: { fontFamily: fonts.semibold, fontSize: 14, textAlign: 'center' },
@@ -413,10 +412,10 @@ const art = StyleSheet.create({
   wNum: { fontFamily: fonts.rowBold, fontSize: 34, lineHeight: 38, includeFontPadding: false },
   wDash: { fontFamily: fonts.rowBold, fontSize: 26 },
   wGoal: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 16 },
-  wGoalTxt: { fontFamily: fonts.bold, fontSize: 12.5, letterSpacing: 0.3 },
-  card: { alignSelf: 'stretch', borderRadius: 18, borderWidth: 1, paddingHorizontal: 16, paddingVertical: 6 },
+  wGoalTxt: { fontFamily: fonts.bold, fontSize: 13 },
+  card: { alignSelf: 'stretch', borderRadius: 12, paddingHorizontal: 16, paddingVertical: 6 },
   cardHead: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingVertical: 10 },
-  cardHeadTxt: { fontFamily: fonts.bold, fontSize: 12, letterSpacing: 1.2 },
+  cardHeadTxt: { fontFamily: fonts.bold, fontSize: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 13 },
   teamLine: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   minCol: { width: 42, flexDirection: 'row', alignItems: 'center', gap: 5 },
@@ -432,7 +431,7 @@ const art = StyleSheet.create({
   notifFace: { width: 38, height: 38, borderRadius: 19, borderWidth: 1, overflow: 'hidden' },
   notifFaceImg: { width: 38, height: 38 },
   notifTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  notifTitle: { flex: 1, fontFamily: fonts.bold, fontSize: 12.5 },
+  notifTitle: { flex: 1, fontFamily: fonts.bold, fontSize: 13 },
   notifBody: { fontFamily: fonts.regular, fontSize: 12, marginTop: 2 },
   scoreRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 18, paddingVertical: 8 },
   bigScore: { fontFamily: fonts.rowBold, fontSize: 30, letterSpacing: 1 },

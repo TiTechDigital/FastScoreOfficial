@@ -1,11 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useRef } from 'react';
 import { View, Text, ScrollView, RefreshControl, StyleSheet } from 'react-native';
 import { Image } from 'expo-image';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import Pressable from '../../components/Pressable';
-import { router } from 'expo-router';
+import { router, useScrollToTop } from 'expo-router';
 import TabHeader from '../../components/TabHeader';
-import { Card } from '../../components/ui';
+import { Card, Separator } from '../../components/ui';
 import NewsArt from '../../components/NewsArt';
 import { useNews, ago, type NewsStory } from '../../data/news';
 import { fonts } from '../../theme';
@@ -40,13 +40,16 @@ function LiveTag({ styles }: { styles: ReturnType<typeof makeStyles> }) {
   return (
     <View style={styles.live}>
       <View style={styles.liveDot} />
-      <Text style={styles.liveTxt}>LIVE</Text>
+      <Text style={styles.liveTxt}>Live</Text>
     </View>
   );
 }
 
 export default function News() {
   const tabInset = useTabBarInset();
+  // A second tap on the tab you are on goes back to the top.
+  const listRef = useRef<any>(null);
+  useScrollToTop(listRef);
   const t = useTheme();
   const styles = useMemo(() => makeStyles(t), [t]);
   const { stories, loading, refresh } = useNews();
@@ -63,7 +66,8 @@ export default function News() {
     <View style={styles.root}>
       <TabHeader title="News" />
       <ScrollView
-        showsVerticalScrollIndicator={false}
+        ref={listRef}
+        scrollIndicatorInsets={{ bottom: tabInset }}
         contentContainerStyle={[styles.body, { paddingBottom: tabInset }]}
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={onPull} tintColor={t.mute} />}
       >
@@ -79,14 +83,14 @@ export default function News() {
               </View>
             </Card>
             {[0, 1, 2, 3].map((i) => (
-              <Card key={i} style={styles.row}>
+              <View key={i} style={styles.row}>
                 <View style={{ flex: 1, gap: 8 }}>
                   <View style={[styles.skelBar, { width: '95%', height: 13 }]} />
                   <View style={[styles.skelBar, { width: '70%', height: 13 }]} />
                   <View style={[styles.skelBar, { width: 70, height: 9, marginTop: 2 }]} />
                 </View>
                 <View style={[styles.thumb, { backgroundColor: t.surface }]} />
-              </Card>
+              </View>
             ))}
           </>
         ) : !lead ? (
@@ -112,8 +116,7 @@ export default function News() {
             </Pressable>
 
             {rest.map((s) => (
-              <Pressable key={s.id} onPress={() => open(s)}>
-                <Card style={styles.row}>
+              <Pressable key={s.id} onPress={() => open(s)} style={styles.row}>
                   <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
                     {s.live ? <LiveTag styles={styles} /> : null}
                     <Text style={styles.rowTitle} numberOfLines={3}>{s.title}</Text>
@@ -124,7 +127,7 @@ export default function News() {
                   ) : (
                     <Picture uri={s.image} style={styles.thumb} t={t} />
                   )}
-                </Card>
+                <Separator />
               </Pressable>
             ))}
           </>
@@ -136,17 +139,17 @@ export default function News() {
 
 const makeStyles = (t: Theme) => StyleSheet.create({
   root: { flex: 1, backgroundColor: t.bg },
-  body: { padding: 14, paddingBottom: 24, gap: 10 },
+  body: { padding: 14, paddingBottom: 24, gap: 4 },
   heroImg: { width: '100%', aspectRatio: 16 / 9 },
   heroTitle: { fontSize: 19, lineHeight: 24, fontFamily: fonts.bold, color: t.text },
   heroSummary: { fontSize: 14, lineHeight: 19, fontFamily: fonts.regular, color: t.sub },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 2 },
   rowTitle: { fontSize: 15, lineHeight: 19, fontFamily: fonts.semibold, color: t.text },
   thumb: { width: 96, height: 72, borderRadius: 10, overflow: 'hidden' },
   meta: { fontSize: 12, color: t.mute, fontFamily: fonts.regular },
   live: { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start' },
   liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: t.live },
-  liveTxt: { fontSize: 11, letterSpacing: 0.8, color: t.live, fontFamily: fonts.bold },
+  liveTxt: { fontSize: 11, color: t.live, fontFamily: fonts.bold },
   skelBar: { borderRadius: 4, backgroundColor: t.surface },
   state: { alignItems: 'center', paddingVertical: 56, paddingHorizontal: 32, gap: 6 },
   stateTitle: { color: t.text, fontSize: 16, fontFamily: fonts.semibold, marginTop: 8 },

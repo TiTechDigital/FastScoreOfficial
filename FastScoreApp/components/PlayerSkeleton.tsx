@@ -99,10 +99,10 @@ export default function PlayerSkeleton() {
 
 const makeStyles = (t: Theme) => StyleSheet.create({
   body: { padding: 14, gap: 14 },
-  card: { backgroundColor: t.card, borderWidth: StyleSheet.hairlineWidth, borderColor: t.cardBorder, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 16 },
+  card: { backgroundColor: t.card, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 16 },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   cell: { width: '50%', paddingRight: 8, marginBottom: 14 },
-  tiles: { flexDirection: 'row', gap: 8 },
-  tile: { flex: 1, backgroundColor: t.card, borderWidth: StyleSheet.hairlineWidth, borderColor: t.cardBorder, borderRadius: 12, paddingVertical: 12, alignItems: 'center' },
+  tiles: { flexDirection: 'row', backgroundColor: t.card, borderRadius: 12 },
+  tile: { flex: 1, paddingVertical: 12, alignItems: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.surface },
 });

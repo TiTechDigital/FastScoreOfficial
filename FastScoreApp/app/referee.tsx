@@ -4,7 +4,6 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -67,8 +66,8 @@ export default function RefereeScreen() {
 
   return (
     <View style={styles.root}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: insets.bottom + 28 }}>
-        <LinearGradient colors={[t.headerA, t.headerB]} start={{ x: 0.1, y: 0 }} end={{ x: 0.9, y: 1 }} style={{ paddingTop: insets.top + 10, paddingHorizontal: 16, paddingBottom: 20 }}>
+      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 28 }}>
+        <View style={{ paddingTop: insets.top + 4, paddingHorizontal: 16, paddingBottom: 18, backgroundColor: t.header }}>
           <BackButton />
           <View style={styles.idRow}>
             <View style={styles.faceWrap}>
@@ -89,7 +88,7 @@ export default function RefereeScreen() {
               </View>
             </View>
           </View>
-        </LinearGradient>
+        </View>
 
         <View style={styles.body}>
           {reading ? (
@@ -182,6 +181,8 @@ export default function RefereeScreen() {
           ) : null}
         </View>
       </ScrollView>
+      {/* The header scrolls away; the strip behind the clock stays. */}
+      <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top, backgroundColor: t.header }} />
     </View>
   );
 }
@@ -191,7 +192,7 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   idRow: { flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 12 },
   faceWrap: { width: 74, height: 74 },
   whistle: { width: 74, height: 74, borderRadius: 37, backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center' },
-  eyebrow: { color: 'rgba(255,255,255,0.6)', fontSize: 11, fontFamily: fonts.semibold, letterSpacing: 0.4, textTransform: 'uppercase' },
+  eyebrow: { color: 'rgba(255,255,255,0.6)', fontSize: 11, fontFamily: fonts.semibold },
   name: { color: '#fff', fontSize: 22, lineHeight: 27, fontFamily: fonts.bold, letterSpacing: -0.3, marginTop: 2 },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
   meta: { color: 'rgba(255,255,255,0.8)', fontSize: 13, fontFamily: fonts.medium, flexShrink: 1 },
@@ -214,7 +215,7 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.surface },
   mDate: { width: 30, alignItems: 'center' },
   mDay: { color: t.text, fontSize: 16, fontFamily: fonts.rowBold, fontVariant: ['tabular-nums'], includeFontPadding: false },
-  mMon: { color: t.mute, fontSize: 10, fontFamily: fonts.medium, textTransform: 'uppercase', letterSpacing: 0.5 },
+  mMon: { color: t.mute, fontSize: 10, fontFamily: fonts.medium },
   teamLine: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   teamTxt: { color: t.text, fontSize: 14, fontFamily: fonts.medium, flexShrink: 1 },
   cardsCol: { gap: 4, alignItems: 'flex-start' },

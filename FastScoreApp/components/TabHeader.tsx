@@ -1,18 +1,17 @@
 import { ReactNode } from 'react';
-import { Text, StyleSheet } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import { View, Text, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, fonts } from '../theme';
+import { fonts } from '../theme';
 import { useTheme } from '../store';
 
-export default function TabHeader({ title, children, paddingBottom = 18 }: { title?: string; children?: ReactNode; paddingBottom?: number }) {
+export default function TabHeader({ title, children, paddingBottom = 14 }: { title?: string; children?: ReactNode; paddingBottom?: number }) {
   const insets = useSafeAreaInsets();
   const t = useTheme();
   return (
-    <LinearGradient colors={[t.headerA, t.headerB]} start={{ x: 0.1, y: 0 }} end={{ x: 0.9, y: 1 }} style={{ paddingTop: insets.top + 12, paddingHorizontal: 16, paddingBottom }}>
+    <View style={{ paddingTop: insets.top + 12, paddingHorizontal: 16, paddingBottom, backgroundColor: t.header }}>
       {title ? <Text style={styles.title}>{title}</Text> : null}
       {children}
-    </LinearGradient>
+    </View>
   );
 }
 

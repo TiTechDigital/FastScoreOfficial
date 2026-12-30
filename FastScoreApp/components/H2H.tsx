@@ -158,7 +158,7 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   tallyNums: { flex: 1, flexDirection: 'row' },
   tallyCell: { flex: 1, alignItems: 'center' },
   tallyNum: { fontFamily: fonts.rowBold, fontSize: 26, lineHeight: 32, fontVariant: ['tabular-nums'], includeFontPadding: false },
-  tallyLbl: { fontSize: 10, color: t.mute, letterSpacing: 0.6, textTransform: 'uppercase', fontFamily: fonts.medium },
+  tallyLbl: { fontSize: 10, color: t.mute, fontFamily: fonts.medium },
   bar: { flexDirection: 'row', height: 6, borderRadius: 3, overflow: 'hidden', gap: 2, marginTop: 14 },
   tallyFoot: { fontSize: 12, color: t.mute, textAlign: 'center', marginTop: 8, fontFamily: fonts.regular },
 

@@ -10,16 +10,16 @@
 // playing within a day either side of today, which is also the only window in
 // which following one does anything.
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useRef } from 'react';
 import { View, Text, TextInput, ScrollView, StyleSheet } from 'react-native';
 import Pressable from '../../components/Pressable';
-import { router } from 'expo-router';
+import { router, useScrollToTop } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { toggle as hapticToggle } from '../../data/haptics';
 import TabHeader from '../../components/TabHeader';
 import MatchRow from '../../components/MatchRow';
 import TeamLogo from '../../components/TeamLogo';
-import { Card, SectionLabel, go } from '../../components/ui';
+import { Card, SectionLabel, go, Separator } from '../../components/ui';
 import { Star, SearchIcon } from '../../components/icons';
 import { useTheme } from '../../store';
 import { fonts } from '../../theme';
@@ -47,6 +47,9 @@ const idOf = (r: FeedRow) => String((r as any).nav?.id || '');
 
 export default function Favorites() {
   const tabInset = useTabBarInset();
+  // A second tap on the tab you are on goes back to the top.
+  const listRef = useRef<any>(null);
+  useScrollToTop(listRef);
   const th = useTheme();
   const styles = useMemo(() => makeStyles(th), [th]);
 
@@ -163,7 +166,7 @@ export default function Favorites() {
         </View>
       </TabHeader>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.body, { paddingBottom: tabInset }]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+      <ScrollView ref={listRef} scrollIndicatorInsets={{ bottom: tabInset }} contentContainerStyle={[styles.body, { paddingBottom: tabInset }]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         {q.length >= 2 ? (
           <View>
             <SectionLabel style={{ marginBottom: 8 }}>Results</SectionLabel>
@@ -177,7 +180,7 @@ export default function Favorites() {
                 return (
                   <Pressable
                     key={h.key}
-                    style={[styles.row, i === hits.length - 1 && { borderBottomWidth: 0 }]}
+                    style={styles.row}
                     onPress={() => { hapticToggle(!on); toggleFollow(h.name, h.crest, h.country, h.tier); }}
                   >
                     <TeamLogo source={h.crest ? { uri: h.crest } : undefined} name={h.name} color={colorFor(h.name)} label={h.name.slice(0, 3).toUpperCase()} size={28} fontSize={9} />
@@ -197,6 +200,7 @@ export default function Favorites() {
                       {h.country ? <Text style={styles.sub}>{h.country}</Text> : null}
                     </View>
                     <Star size={19} color={on ? th.amber : th.mute} fill={on ? th.amber : 'none'} strokeWidth={1.8} />
+                    {i < hits.length - 1 ? <Separator inset={55} /> : null}
                   </Pressable>
                 );
               })}
@@ -243,7 +247,7 @@ export default function Favorites() {
                 return (
                   <Pressable
                     key={key}
-                    style={[styles.row, i === group.teams.length - 1 && { borderBottomWidth: 0 }]}
+                    style={styles.row}
                     onPress={() => go(teamNavForName(f.name, f.tier, f.country))}
                   >
                     <TeamLogo source={crest ? { uri: crest } : undefined} name={f.name} color={colorFor(f.name)} label={f.name.slice(0, 3).toUpperCase()} size={30} fontSize={9} />
@@ -262,6 +266,7 @@ export default function Favorites() {
                     <Pressable onPress={() => { hapticToggle(false); toggleFollow(f.name, f.crest, f.country, f.tier); }} hitSlop={12} accessibilityRole="button" accessibilityLabel={`Unfollow ${f.name}`}>
                       <Star size={20} color={th.amber} fill={th.amber} strokeWidth={1.8} />
                     </Pressable>
+                    {i < group.teams.length - 1 ? <Separator inset={55} /> : null}
                   </Pressable>
                 );
               })}
@@ -283,7 +288,7 @@ export default function Favorites() {
                   // it sat here until the 36-hour cutoff swept it.
                   <Pressable
                     key={id}
-                    style={[styles.row, i === orphans.length - 1 && { borderBottomWidth: 0 }]}
+                    style={styles.row}
                     onPress={() => go({ type: 'match', id })}
                   >
                     {/* A match starred on another day is not in any cached union,
@@ -324,6 +329,7 @@ export default function Favorites() {
                     >
                       <Star size={19} color={th.amber} fill={th.amber} strokeWidth={1.8} />
                     </Pressable>
+                    {i < orphans.length - 1 ? <Separator inset={55} /> : null}
                   </Pressable>
                 );
               })}
@@ -342,22 +348,22 @@ const orphanCrest = (saved: string | undefined, name: string): string | undefine
 
 const makeStyles = (t: Theme) => StyleSheet.create({
   root: { flex: 1, backgroundColor: t.bg },
-  searchBox: { marginTop: 12, backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: 12, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, height: 42 },
+  searchBox: { marginTop: 12, backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: 12, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, height: 44 },
   input: { flex: 1, color: '#fff', fontSize: 14, fontFamily: fonts.regular, padding: 0 },
   body: { padding: 14, paddingBottom: 24, gap: 18 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 11, paddingVertical: 12, paddingHorizontal: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.surface },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 11, paddingVertical: 12, paddingHorizontal: 14, minHeight: 56 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   name: { flexShrink: 1, fontSize: 14, fontFamily: fonts.semibold, color: t.text },
   tag: { paddingHorizontal: 6, paddingVertical: 1.5, borderRadius: 5, backgroundColor: t.surface },
-  tagTxt: { fontSize: 10, fontFamily: fonts.bold, color: t.sub, textTransform: 'uppercase', letterSpacing: 0.3 },
+  tagTxt: { fontSize: 10, fontFamily: fonts.bold, color: t.sub },
   sub: { fontSize: 11, fontFamily: fonts.regular, color: t.mute, marginTop: 1 },
   orphanTeam: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   state: { alignItems: 'center', paddingVertical: 48, paddingHorizontal: 28, gap: 6 },
   stateTitle: { color: t.text, fontSize: 16, fontFamily: fonts.semibold, marginTop: 8 },
   stateSub: { color: t.mute, fontSize: 13, fontFamily: fonts.regular, textAlign: 'center', lineHeight: 19 },
-  cta: { marginTop: 14, paddingHorizontal: 22, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
+  cta: { marginTop: 14, paddingHorizontal: 22, height: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   ctaTxt: { fontSize: 14, fontFamily: fonts.semibold },
   note: { fontSize: 13, color: t.mute, fontFamily: fonts.regular, paddingHorizontal: 14, paddingVertical: 10, lineHeight: 16 },
-  matchCard: { backgroundColor: t.card, borderWidth: StyleSheet.hairlineWidth, borderColor: t.cardBorder, borderRadius: 12, overflow: 'hidden' },
+  matchCard: { backgroundColor: t.card, borderRadius: 12, overflow: 'hidden' },
   orphanScore: { fontFamily: fonts.rowBold, fontSize: 14, lineHeight: 17, color: t.text, fontVariant: ['tabular-nums'], includeFontPadding: false },
 });

@@ -53,7 +53,7 @@ export default function GoalFlash({ goal, home, away }: { goal: GoalEvent; home:
     >
       <MaterialCommunityIcons name="soccer" size={13} color="#0B1626" />
       <Text style={styles.txt} numberOfLines={1}>
-        {`GOAL${team ? ` · ${team}` : ''}`}
+        {`Goal${team ? ` · ${team}` : ''}`}
         {parts ? <Text style={styles.sub}>{`  ${parts}`}</Text> : null}
       </Text>
     </Animated.View>
@@ -63,9 +63,9 @@ export default function GoalFlash({ goal, home, away }: { goal: GoalEvent; home:
 const styles = StyleSheet.create({
   wrap: {
     flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 6,
-    paddingVertical: 4, paddingHorizontal: 9, borderRadius: 12,
+    paddingVertical: 4, paddingHorizontal: 9, borderRadius: 6,
     backgroundColor: '#FFFFFF', maxWidth: 190,
   },
-  txt: { flexShrink: 1, fontSize: 11, fontFamily: fonts.bold, color: '#0B1626', letterSpacing: 0.4 },
+  txt: { flexShrink: 1, fontSize: 11, fontFamily: fonts.bold, color: '#0B1626' },
   sub: { fontFamily: fonts.medium, color: '#5B6B82', letterSpacing: 0 },
 });

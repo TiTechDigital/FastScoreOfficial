@@ -173,7 +173,7 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
   squares: { flexDirection: 'row', gap: 5, alignItems: 'center' },
   square: { width: 7, height: 7, borderRadius: 2, backgroundColor: t.surface },
-  count: { color: t.mute, fontSize: 11, fontFamily: fonts.semibold, letterSpacing: 0.4 },
+  count: { color: t.mute, fontSize: 11, fontFamily: fonts.semibold },
   title: { color: t.text, fontSize: 18, fontFamily: fonts.bold },
   body: { color: t.sub, fontSize: 14, lineHeight: 20, fontFamily: fonts.regular, marginTop: 4 },
   actions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14 },

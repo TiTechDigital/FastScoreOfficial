@@ -3,7 +3,6 @@ import { View, Text, ScrollView, StyleSheet, useWindowDimensions, NativeSyntheti
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import Pressable from '../../components/Pressable';
 import type { ScrollViewInstance } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
 import { BackButton, UnderlineTabs, InfoRow } from '../../components/detail';
@@ -42,13 +41,6 @@ function MatchWithBanner({ children }: { children: React.ReactNode }) {
       {ADS_ENABLED ? <AdBanner style={{ paddingBottom: Math.max(insets.bottom, 6) }} /> : null}
     </View>
   );
-}
-
-// #RRGGBB → rgba(r,g,b,a)
-function hexA(hex: string, a: number): string {
-  const h = hex.replace('#', '');
-  const r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
-  return `rgba(${r},${g},${b},${a})`;
 }
 
 export default function MatchScreen() {
@@ -93,18 +85,15 @@ export default function MatchScreen() {
 
   return (
     <View style={styles.root}>
-        {/* Header (fixed) — blended team colours */}
-        <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 12, backgroundColor: '#0B1626', overflow: 'hidden' }}>
-          <LinearGradient colors={[hexA(v.homeColor, 0.45), hexA(v.homeColor, 0)]} start={{ x: 0, y: 0 }} end={{ x: 0.85, y: 0.9 }} style={StyleSheet.absoluteFill} />
-          <LinearGradient colors={[hexA(v.awayColor, 0), hexA(v.awayColor, 0.45)]} start={{ x: 0.15, y: 0.1 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-          <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(11,22,38,0.30)' }]} />
+        {/* Header (fixed) */}
+        <View style={{ paddingTop: insets.top + 4, paddingHorizontal: 16, paddingBottom: 12, backgroundColor: t.header }}>
           <View style={styles.compRow}>
             <BackButton />
             <Pressable style={{ flex: 1 }} onPress={() => go(v.compNav)}>
               <Text style={styles.compName}>{v.comp.name}</Text>
               <Text style={styles.compMeta}>{v.comp.country} · {v.comp.round}</Text>
             </Pressable>
-            <View style={styles.starBtn}><Star size={17} color="#fff" /></View>
+            <View style={styles.starBtn}><Star size={22} color="#fff" /></View>
           </View>
 
           <View style={styles.scoreGrid}>
@@ -169,7 +158,7 @@ export default function MatchScreen() {
           style={{ flex: 1 }}
         >
           {v.tabDefs.map((pageTab) => (
-            <ScrollView key={pageTab.id} style={{ width }} showsVerticalScrollIndicator={false} contentContainerStyle={[styles.body, { paddingBottom: 28 }]}>
+            <ScrollView key={pageTab.id} style={{ width }} contentContainerStyle={[styles.body, { paddingBottom: 28 }]}>
           {/* SUMMARY — football */}
           {pageTab.id === 'summary' && v.isFootball ? (
             <View style={{ gap: 12 }}>
@@ -454,18 +443,18 @@ export default function MatchScreen() {
 
 const makeStyles = (t: Theme) => StyleSheet.create({
   root: { flex: 1, backgroundColor: t.bg },
-  compRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 20 },
+  compRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 },
   compName: { color: '#fff', fontSize: 13, fontFamily: fonts.semibold },
   compMeta: { color: 'rgba(255,255,255,0.65)', fontSize: 12, fontFamily: fonts.medium, marginTop: 1 },
-  starBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center' },
+  starBtn: { width: 44, height: 44, marginRight: -11, alignItems: 'center', justifyContent: 'center' },
   scoreGrid: { flexDirection: 'row', alignItems: 'center' },
   teamCol: { flex: 1, alignItems: 'center', gap: 9 },
   teamName: { color: '#fff', fontSize: 13, fontFamily: fonts.semibold, textAlign: 'center', lineHeight: 16 },
   centerCol: { alignItems: 'center', gap: 8, minWidth: 120, flexShrink: 0 },
-  statusPill: { paddingHorizontal: 11, paddingVertical: 4, borderRadius: 20 },
-  statusTxt: { color: '#fff', fontSize: 11, fontFamily: fonts.bold, letterSpacing: 0.8 },
+  statusPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
+  statusTxt: { color: '#fff', fontSize: 12, fontFamily: fonts.bold },
   score: { color: '#fff', fontFamily: fonts.rowBold, fontSize: 46, lineHeight: 53, letterSpacing: -0.5, fontVariant: ['tabular-nums'], includeFontPadding: false },
-  subScore: { color: 'rgba(255,255,255,0.55)', fontSize: 11, letterSpacing: 0.5, fontFamily: fonts.regular },
+  subScore: { color: 'rgba(255,255,255,0.55)', fontSize: 11, fontFamily: fonts.regular },
   shortRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: -78, marginBottom: 52, paddingHorizontal: 20 },
   shortHome: { color: '#fff', fontFamily: fonts.bold, fontSize: 14, width: 58, textAlign: 'center' },
   shortAway: { color: '#fff', fontFamily: fonts.bold, fontSize: 14, width: 58, textAlign: 'center' },
@@ -474,19 +463,19 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   scorersRight: { flex: 1, alignItems: 'flex-start', gap: 3 },
   scorerDotWrap: { width: 14, alignItems: 'center', paddingTop: 2 },
   scorerDot: { width: 5, height: 5, borderRadius: 2.5, backgroundColor: 'rgba(255,255,255,0.4)' },
-  scorerTxt: { color: 'rgba(255,255,255,0.9)', fontSize: 12, textDecorationLine: 'underline', fontFamily: fonts.regular },
+  scorerTxt: { color: 'rgba(255,255,255,0.9)', fontSize: 12, fontFamily: fonts.regular },
   periodChips: { flexDirection: 'row', justifyContent: 'center', gap: 10, marginTop: 16, flexWrap: 'wrap' },
   periodChip: { alignItems: 'center', gap: 2, minWidth: 38 },
-  periodLabel: { color: 'rgba(255,255,255,0.5)', fontSize: 10, fontFamily: fonts.semibold, letterSpacing: 0.8 },
+  periodLabel: { color: 'rgba(255,255,255,0.5)', fontSize: 10, fontFamily: fonts.semibold },
   periodValue: { color: '#fff', fontFamily: fonts.rowMedium, fontSize: 15 },
   progressTrack: { marginTop: 16, height: 3, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.16)', overflow: 'hidden' },
   progressFill: { height: '100%', backgroundColor: '#7FB2FF' },
   metaLine: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6, paddingBottom: 4 },
-  metaTxt: { color: 'rgba(255,255,255,0.55)', fontSize: 11, letterSpacing: 0.5, textDecorationLine: 'underline', fontFamily: fonts.regular },
+  metaTxt: { color: 'rgba(255,255,255,0.55)', fontSize: 11, fontFamily: fonts.regular },
   body: { padding: 14 },
   // board
   boardHead: { flexDirection: 'row', alignItems: 'center', paddingBottom: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.divider },
-  boardCol: { width: 30, textAlign: 'center', fontSize: 11, fontFamily: fonts.semibold, letterSpacing: 0.4, color: t.mute },
+  boardCol: { width: 30, textAlign: 'center', fontSize: 11, fontFamily: fonts.semibold, color: t.mute },
   boardRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 11, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.surface },
   boardTeam: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
   boardTeamName: { flex: 1, fontSize: 13, fontFamily: fonts.semibold, color: t.text },
@@ -496,7 +485,7 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   leaderRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   leaderName: { fontSize: 13, fontFamily: fonts.semibold, color: t.text },
   leaderVal: { fontFamily: fonts.rowBold, fontSize: 20 },
-  leaderLabel: { width: 74, textAlign: 'center', fontSize: 11, fontFamily: fonts.semibold, letterSpacing: 0.6, textTransform: 'uppercase', color: t.mute },
+  leaderLabel: { width: 74, textAlign: 'center', fontSize: 11, fontFamily: fonts.semibold, color: t.mute },
   // goal log
   goalRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.surface },
   goalPeriod: { width: 34, fontSize: 11, fontFamily: fonts.semibold, color: t.mute },
@@ -510,11 +499,11 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   setNameTxt: { fontSize: 13, fontFamily: fonts.semibold, color: t.text },
   setCell: { width: 30, alignItems: 'center', flexDirection: 'row', justifyContent: 'center' },
   setGames: { fontFamily: fonts.rowBold, fontSize: 19 },
-  setTb: { fontSize: 9, color: t.mute, marginTop: -6 },
+  setTb: { fontSize: 10, color: t.mute, marginTop: -6 },
   // stats
   possCard: { padding: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   possBig: { fontFamily: fonts.rowBold, fontSize: 30, lineHeight: 31 },
-  possShort: { fontSize: 11, color: t.mute, letterSpacing: 0.5, textTransform: 'uppercase', fontFamily: fonts.medium },
+  possShort: { fontSize: 11, color: t.mute, fontFamily: fonts.medium },
   possLabel: { fontSize: 14, fontFamily: fonts.bold, letterSpacing: -0.1, color: t.text, marginBottom: 8 },
   possBar: { width: 110, height: 8, borderRadius: 4, backgroundColor: t.surface, overflow: 'hidden', flexDirection: 'row' },
   statTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 5 },
@@ -525,7 +514,7 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   lineTeam: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   lineDot: { width: 22, height: 22, borderRadius: 11 },
   lineShort: { fontSize: 13, fontFamily: fonts.semibold, color: t.text },
-  lineForm: { fontSize: 11, color: t.mute, letterSpacing: 0.5, fontFamily: fonts.regular },
+  lineForm: { fontSize: 11, color: t.mute, fontFamily: fonts.regular },
   lineXI: { fontSize: 14, fontFamily: fonts.bold, letterSpacing: -0.1, color: t.text },
   lineHint: { fontSize: 10, color: '#A7B2C2', marginTop: 2, fontFamily: fonts.regular },
   benchGrid: { flexDirection: 'row', gap: 14 },
@@ -548,7 +537,7 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   // h2h
   h2hTop: { flexDirection: 'row', alignItems: 'flex-end', marginBottom: 12 },
   h2hNum: { fontFamily: fonts.rowBold, fontSize: 23, lineHeight: 28, fontVariant: ['tabular-nums'], includeFontPadding: false },
-  h2hLabel: { fontSize: 11, color: t.mute, letterSpacing: 0.5, textTransform: 'uppercase', fontFamily: fonts.medium },
+  h2hLabel: { fontSize: 11, color: t.mute, fontFamily: fonts.medium },
   h2hBar: { flexDirection: 'row', height: 7, borderRadius: 4, overflow: 'hidden', backgroundColor: t.surface },
   h2hRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.surface },
   h2hBadge: { width: 22, height: 22, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },

@@ -8,7 +8,6 @@
 // with a way to try again.
 
 import { View, Text, StyleSheet } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { BackButton } from './detail';
@@ -30,7 +29,7 @@ export default function PageSkeleton({ variant = 'title', failed, failedTitle = 
   const ghost = 'rgba(255,255,255,0.14)';
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
-      <LinearGradient colors={[t.headerA, t.headerB]} start={{ x: 0.1, y: 0 }} end={{ x: 0.9, y: 1 }} style={{ paddingTop: insets.top + 10, paddingHorizontal: 16, paddingBottom: 20 }}>
+      <View style={{ paddingTop: insets.top + 4, paddingHorizontal: 16, paddingBottom: 18, backgroundColor: t.header }}>
         <BackButton />
         {variant === 'match' ? (
           <View style={styles.matchRow}>
@@ -47,7 +46,7 @@ export default function PageSkeleton({ variant = 'title', failed, failedTitle = 
             </View>
           </View>
         )}
-      </LinearGradient>
+      </View>
       <View style={[styles.tabs, { backgroundColor: t.card, borderBottomColor: t.cardBorder }]}>
         {[64, 58, 72, 52].map((w, i) => <View key={i} style={[styles.bar, { width: w, height: 11, backgroundColor: t.surface }]} />)}
       </View>
@@ -79,6 +78,6 @@ const styles = StyleSheet.create({
   state: { alignItems: 'center', paddingVertical: 56, paddingHorizontal: 32, gap: 6 },
   title: { fontSize: 16, fontFamily: fonts.semibold, marginTop: 8 },
   sub: { fontSize: 13, fontFamily: fonts.regular, textAlign: 'center' },
-  retry: { marginTop: 14, paddingHorizontal: 22, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  retry: { marginTop: 14, paddingHorizontal: 22, height: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   retryTxt: { fontSize: 14, fontFamily: fonts.semibold },
 });

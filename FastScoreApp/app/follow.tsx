@@ -21,7 +21,9 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { View, Text, TextInput, ScrollView, StyleSheet } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import Pressable from '../components/Pressable';
+import { Separator } from '../components/ui';
 import SkeletonRows from '../components/SkeletonRows';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
@@ -104,6 +106,7 @@ export default function Follow() {
 
   return (
     <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
+      <StatusBar style={t.dark ? 'light' : 'dark'} />
       <Text style={styles.title}>Follow your teams</Text>
       <Text style={styles.subtitle}>Get kick-off times, goals and results for the teams you pick.</Text>
 
@@ -124,7 +127,7 @@ export default function Follow() {
         />
       </View>
 
-      <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}>
+      <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         {q.length < 2 && rows.length ? <Text style={styles.label}>Suggested</Text> : null}
         {rows.length ? (
           rows.map((tm) => {
@@ -156,6 +159,7 @@ export default function Follow() {
                   {tm.country ? <Text style={styles.sub}>{tm.country}</Text> : null}
                 </View>
                 <Star size={22} color={active ? t.amber : t.mute} fill={active ? t.amber : undefined} />
+                <Separator inset={52} />
               </Pressable>
             );
           })
@@ -188,13 +192,13 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   root: { flex: 1, backgroundColor: t.bg, paddingHorizontal: 24, paddingTop: 28, paddingBottom: 20 },
   title: { fontFamily: fonts.bold, fontSize: 26, letterSpacing: -0.3, color: t.text, marginBottom: 4 },
   subtitle: { fontSize: 14, color: t.sub, marginBottom: 14, fontFamily: fonts.regular },
-  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 42, borderRadius: 12, paddingHorizontal: 12, backgroundColor: t.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: t.cardBorder, marginBottom: 6 },
+  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 42, borderRadius: 12, paddingHorizontal: 12, backgroundColor: t.surface, marginBottom: 6 },
   input: { flex: 1, fontSize: 14, color: t.text, fontFamily: fonts.medium, padding: 0 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, paddingHorizontal: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.divider },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, paddingHorizontal: 4, minHeight: 56 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   name: { flexShrink: 1, fontSize: 15, fontFamily: fonts.semibold, color: t.text },
   tag: { paddingHorizontal: 6, paddingVertical: 1.5, borderRadius: 5, backgroundColor: t.surface },
-  tagTxt: { fontSize: 10, fontFamily: fonts.bold, color: t.sub, textTransform: 'uppercase', letterSpacing: 0.3 },
+  tagTxt: { fontSize: 10, fontFamily: fonts.bold, color: t.sub },
   sub: { fontSize: 12, fontFamily: fonts.medium, color: t.mute, marginTop: 1 },
   note: { fontSize: 13, color: t.sub, fontFamily: fonts.regular, paddingVertical: 16, textAlign: 'center' },
   label: { fontSize: 14, fontFamily: fonts.bold, letterSpacing: -0.1, color: t.text, marginTop: 12, marginBottom: 2 },

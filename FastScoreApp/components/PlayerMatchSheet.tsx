@@ -180,7 +180,7 @@ export default function PlayerMatchSheet({ player, stats, onClose, onProfile }: 
             ) : null}
           </View>
 
-          <ScrollView style={{ flexShrink: 1 }} showsVerticalScrollIndicator={false}>
+          <ScrollView style={{ flexShrink: 1 }}>
             {stats ? (() => {
               const b = breakdown(stats);
               if (!b.plus.length && !b.minus.length) return null;
@@ -249,7 +249,7 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   teamRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
   team: { color: t.sub, fontSize: 13, fontFamily: fonts.medium, flexShrink: 1 },
   shirt: { color: t.mute, fontSize: 13, fontFamily: fonts.rowMedium, fontVariant: ['tabular-nums'] },
-  ratingCap: { color: t.mute, fontSize: 11, fontFamily: fonts.medium, letterSpacing: 0.3, textTransform: 'uppercase' },
+  ratingCap: { color: t.mute, fontSize: 11, fontFamily: fonts.medium },
   keyRow: { flexDirection: 'row', alignItems: 'center', borderRadius: 12, paddingVertical: 12, marginBottom: 6 },
   key: { flex: 1, alignItems: 'center', gap: 3 },
   keyDiv: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch' },

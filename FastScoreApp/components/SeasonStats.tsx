@@ -152,7 +152,7 @@ export default function SeasonStats({ view: p }: { view: PlayerView }) {
           ) : null}
         </Pressable>
 
-        <View style={[st.strip, loading && { opacity: 0.4 }]}>
+        <View style={[st.strip, !subline && { paddingBottom: 16 }, loading && { opacity: 0.4 }]}>
           {rating ? (
             <View style={st.cell}>
               <RatingChip value={rating} bg="#3E8EC4" fontSize={15} />
@@ -196,7 +196,7 @@ export default function SeasonStats({ view: p }: { view: PlayerView }) {
 
       <BottomSheet visible={picking} onClose={() => setPicking(false)}>
         <Text style={st.sheetTitle}>Season statistics</Text>
-        <ScrollView style={{ marginTop: 8 }} showsVerticalScrollIndicator={false}>
+        <ScrollView style={{ marginTop: 8 }}>
           {bySeason.map((s) => (
             <View key={s.season} style={{ marginBottom: 12 }}>
               <Text style={st.sheetSeason}>{seasonShort(s.season)}</Text>
@@ -501,19 +501,19 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   crest: { width: 32, height: 32, borderRadius: 8, backgroundColor: t.dark ? '#fff' : t.surface, alignItems: 'center', justifyContent: 'center' },
   league: { fontFamily: fonts.semibold, fontSize: 15, color: t.text, letterSpacing: -0.2 },
   season: { fontFamily: fonts.rowRegular, fontSize: 13, color: t.mute, marginTop: 1 },
-  pickBtn: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingLeft: 10, paddingRight: 6, height: 30, borderRadius: 15, backgroundColor: t.surface },
+  pickBtn: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingLeft: 10, paddingRight: 6, height: 32, borderRadius: 6, backgroundColor: t.surface },
   pickTxt: { fontFamily: fonts.medium, fontSize: 13, color: t.sub },
   strip: { flexDirection: 'row', paddingTop: 16, paddingBottom: 4 },
   cell: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', gap: 6, paddingHorizontal: 4 },
   cellRule: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: t.divider },
   cellValue: { fontFamily: fonts.rowBold, fontSize: 22, color: t.text, lineHeight: 26, fontVariant: ['tabular-nums'] },
   cellLabel: { fontFamily: fonts.medium, fontSize: 12, color: t.mute },
-  subline: { fontFamily: fonts.rowRegular, fontSize: 12.5, color: t.mute, textAlign: 'center', paddingTop: 8, paddingBottom: 14 },
+  subline: { fontFamily: fonts.rowRegular, fontSize: 13, color: t.mute, textAlign: 'center', paddingTop: 8, paddingBottom: 14 },
   loading: { paddingVertical: 32, alignItems: 'center' },
   toggleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   segment: { flexDirection: 'row', padding: 3, borderRadius: 10, backgroundColor: t.surface },
   segBtn: { paddingHorizontal: 14, height: 30, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
-  segOn: { backgroundColor: t.card, borderWidth: StyleSheet.hairlineWidth, borderColor: t.cardBorder },
+  segOn: { backgroundColor: t.card },
   segTxt: { fontFamily: fonts.medium, fontSize: 13, color: t.mute },
   segTxtOn: { color: t.text, fontFamily: fonts.semibold },
   legend: { flex: 1, fontFamily: fonts.regular, fontSize: 12, color: t.mute, lineHeight: 16 },
@@ -533,8 +533,8 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   keyDot: { width: 10, height: 10, borderRadius: 5 },
   keyTxt: { fontFamily: fonts.regular, fontSize: 12, color: t.mute },
   shotNote: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: t.divider, paddingVertical: 10 },
-  shotNoteMain: { fontFamily: fonts.semibold, fontSize: 13.5, color: t.text },
-  shotNoteSub: { fontFamily: fonts.regular, fontSize: 12.5, color: t.mute, marginTop: 2 },
+  shotNoteMain: { fontFamily: fonts.semibold, fontSize: 14, color: t.text },
+  shotNoteSub: { fontFamily: fonts.regular, fontSize: 13, color: t.mute, marginTop: 2 },
   sheetTitle: { fontFamily: fonts.bold, fontSize: 18, color: t.text, letterSpacing: -0.3 },
   sheetSeason: { fontFamily: fonts.semibold, fontSize: 13, color: t.mute, marginBottom: 2, marginTop: 4 },
   sheetRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.divider },

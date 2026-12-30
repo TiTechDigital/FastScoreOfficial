@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Platform, Animated, Easing } from 'react-native';
+import { View, Text, StyleSheet, Animated, Easing } from 'react-native';
 import Pressable from '../../components/Pressable';
 import { Tabs } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -33,10 +33,13 @@ const ITEMS = ALL_ITEMS.filter((i) => !i.hidden);
 // while the app is running.
 const GLASS = isLiquidGlassAvailable();
 
-// A floating pill, overlaying the content rather than sitting below it: glass
-// with nothing passing under it is just a grey rectangle. Screens make room with
-// useTabBarInset().
+// Two bars, one per platform idiom. On Liquid Glass it is the floating pill iOS
+// itself draws there, overlaying the content: glass with nothing passing under it
+// is just a grey rectangle. Everywhere else a floating pill is nobody's tab bar,
+// so it is docked — full width, down to the bottom edge, a hairline on top.
+// Screens make room for either with useTabBarInset().
 const BAR_HEIGHT = 58;
+const DOCK_HEIGHT = 56;
 const BAR_SIDE = 12;   // gap to the screen edges
 const BAR_PAD = 6;     // gap between the pill and the items inside it
 
@@ -47,12 +50,12 @@ const bottomGap = (inset: number) => Math.max(inset - 10, 6);
 
 /**
  * How much bottom padding a tab screen's scroll content needs to clear the
- * floating bar. Every screen under (tabs) adds this to its own contentContainer
- * padding — without it the last row sits permanently behind the glass.
+ * bar. Every screen under (tabs) adds this to its own contentContainer
+ * padding — without it the last row sits permanently behind the bar.
  */
 export function useTabBarInset() {
   const insets = useSafeAreaInsets();
-  return BAR_HEIGHT + bottomGap(insets.bottom) + BAR_SIDE;
+  return GLASS ? BAR_HEIGHT + bottomGap(insets.bottom) + BAR_SIDE : DOCK_HEIGHT + insets.bottom + 12;
 }
 
 function BottomNav({ state, emitter, navigateToTab }: { state: any; emitter: any; navigateToTab: (routeKey: string) => void }) {
@@ -91,15 +94,11 @@ function BottomNav({ state, emitter, navigateToTab }: { state: any; emitter: any
     }).start();
   }, [visibleIndex, slide]);
 
-  const frame = [
-    styles.bar,
-    { bottom: bottomGap(insets.bottom) },
-  ];
-
   const body = (
     <>
-      {/* Behind the items, so the icons and labels read on top of it. */}
-      {itemW > 0 && (
+      {/* Behind the items, so the icons and labels read on top of it. Part of the
+          glass bar only: a docked bar marks its tab by colour. */}
+      {GLASS && itemW > 0 && (
         <Animated.View
           pointerEvents="none"
           style={[
@@ -129,9 +128,9 @@ function BottomNav({ state, emitter, navigateToTab }: { state: any; emitter: any
             color={active ? t.accent : t.mute}
             onPress={() => {
               const ev = emitter.emit({ type: 'tabPress', target: state.routes[routeIndex].key, canPreventDefault: true });
-              // Only on a tab that actually changes screen. Re-tapping the tab
-              // you are already on does nothing, and a buzz for nothing reads as
-              // a bug in the phone.
+              // The buzz is only for a change of screen. Re-tapping the tab you
+              // are on is answered by the screen itself, through the event above:
+              // its list scrolls back to the top (useScrollToTop).
               if (!active && !ev.defaultPrevented) { tap(); navigateToTab(state.routes[routeIndex].key); }
             }}
           />
@@ -146,7 +145,7 @@ function BottomNav({ state, emitter, navigateToTab }: { state: any; emitter: any
       // system bars do; `colorScheme` follows the app's own light/dark toggle
       // rather than the phone's, which the user can set independently.
       <GlassView
-        style={frame}
+        style={[styles.bar, { bottom: bottomGap(insets.bottom) }]}
         glassEffectStyle="regular"
         isInteractive
         colorScheme={t.mode}
@@ -159,8 +158,7 @@ function BottomNav({ state, emitter, navigateToTab }: { state: any; emitter: any
 
   return (
     <View
-      style={[frame, styles.solid, { backgroundColor: t.card, borderColor: t.cardBorder }]}
-      onLayout={(e) => setBarW(e.nativeEvent.layout.width)}
+      style={[styles.dock, { height: DOCK_HEIGHT + insets.bottom, paddingBottom: insets.bottom, backgroundColor: t.card, borderTopColor: t.divider }]}
     >
       {body}
     </View>
@@ -190,6 +188,7 @@ function TabItem({ item, active, color, onPress }: {
       // A function style opts out of the shared dim (components/Pressable.tsx):
       // the icon's own press-in scale is this bar's feedback.
       style={() => styles.item}
+      android_ripple={{ color: 'rgba(127,127,127,0.2)', borderless: true, radius: 40 }}
       onPressIn={() => to(1)}
       onPressOut={() => to(0)}
       onPress={onPress}
@@ -236,15 +235,13 @@ const styles = StyleSheet.create({
     // Keeps the sliding capsule inside the pill at both ends.
     overflow: 'hidden',
   },
-  // Only the non-glass build paints a surface. The shadow goes here too: on the
-  // glass build the material provides its own separation from the content.
-  solid: {
-    borderWidth: 1,
-    ...Platform.select({
-      ios: { shadowColor: '#0B0F16', shadowOpacity: 0.12, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } },
-      android: { elevation: 8 },
-      default: {},
-    }),
+  dock: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    flexDirection: 'row',
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
   capsule: {
     position: 'absolute',
@@ -254,5 +251,5 @@ const styles = StyleSheet.create({
   },
   item: { flex: 1, alignSelf: 'stretch', justifyContent: 'center' },
   itemInner: { alignItems: 'center', gap: 4 },
-  label: { fontSize: 10, fontFamily: fonts.semibold, letterSpacing: 0.4 },
+  label: { fontSize: 11, fontFamily: fonts.semibold },
 });

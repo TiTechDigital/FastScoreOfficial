@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, ScrollView, ActivityIndicator, StyleSheet, useWindowDimensions, NativeSyntheticEvent, NativeScrollEvent, RefreshControl, Animated, Platform } from 'react-native';
 import { Image } from 'expo-image';
 import Pressable from './Pressable';
+import IconButton from './IconButton';
 import PageSkeleton from './PageSkeleton';
 import type { ScrollViewInstance } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import VenueCard, { useVenue, venueNav } from './VenueCard';
@@ -138,7 +138,7 @@ const subFaceStyles = StyleSheet.create({
     position: 'absolute', top: -4, left: -5, width: 13, height: 13, borderRadius: 6.5,
     alignItems: 'center', justifyContent: 'center', borderWidth: 1.5,
   },
-  arrow: { color: '#fff', fontSize: 9, lineHeight: 10 },
+  arrow: { color: '#fff', fontSize: 10, lineHeight: 10 },
 });
 
 const markStyles = StyleSheet.create({
@@ -146,12 +146,6 @@ const markStyles = StyleSheet.create({
   count: { fontSize: 11, fontFamily: fonts.rowBold, fontVariant: ['tabular-nums'], marginTop: 3 },
   subMin: { fontSize: 12, fontFamily: fonts.rowMedium, fontVariant: ['tabular-nums'] },
 });
-
-function hexA(hex: string, a: number): string {
-  const h = hex.replace('#', '');
-  const r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
-  return `rgba(${r},${g},${b},${a})`;
-}
 
 // Follow / Following pill under each club in the header. Its own Pressable, so
 // a tap follows the club rather than opening it the way the column around it
@@ -1797,17 +1791,14 @@ export default function EspnMatch({ id }: { id: string }) {
   return (
     <View style={styles.root} onLayout={(e) => setViewH(e.nativeEvent.layout.height)}>
       {/* Floats over the pager (see scrollY above). box-none down to the
-          controls, so a drag that starts on the gradient or the score still
+          controls, so a drag that starts on the header or the score still
           scrolls the page underneath. */}
       <Animated.View pointerEvents="box-none" style={[styles.headOverlay, { transform: [{ translateY: headShift }] }]}>
       <View
         pointerEvents="box-none"
         onLayout={(e) => setHeadH(e.nativeEvent.layout.height)}
-        style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 12, backgroundColor: '#0B1626', overflow: 'hidden' }}
+        style={{ paddingTop: insets.top + 4, paddingHorizontal: 16, paddingBottom: 12, backgroundColor: t.header }}
       >
-        <LinearGradient pointerEvents="none" colors={[hexA(v.home.color, 0.45), hexA(v.home.color, 0)]} start={{ x: 0, y: 0 }} end={{ x: 0.85, y: 0.9 }} style={StyleSheet.absoluteFill} />
-        <LinearGradient pointerEvents="none" colors={[hexA(v.away.color, 0), hexA(v.away.color, 0.45)]} start={{ x: 0.15, y: 0.1 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(11,22,38,0.30)' }]} />
 
         <View style={styles.compRow} pointerEvents="box-none">
           <BackButton />
@@ -1826,13 +1817,13 @@ export default function EspnMatch({ id }: { id: string }) {
           </Pressable>
           {/* Same star as the list row, same effect: goals and the final score
               are notified for this match and no other. */}
-          <Pressable
+          <IconButton
             onPress={() => toggleStar(id, v.home.name, v.away.name, { home: crestOf(v.home), away: crestOf(v.away) })}
-            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
             style={styles.starBtn}
+            accessibilityLabel={starred ? 'Unstar match' : 'Star match'}
           >
-            <Star size={19} color={starred ? t.amber : 'rgba(255,255,255,0.75)'} fill={starred ? t.amber : 'none'} strokeWidth={1.8} />
-          </Pressable>
+            <Star size={22} color={starred ? t.amber : '#fff'} fill={starred ? t.amber : 'none'} strokeWidth={1.7} />
+          </IconButton>
         </View>
 
         <View style={styles.scoreGrid} pointerEvents="box-none">
@@ -1869,11 +1860,11 @@ export default function EspnMatch({ id }: { id: string }) {
                 : off ? { backgroundColor: off.final ? t.red : t.amber }
                 : { backgroundColor: 'rgba(255,255,255,0.16)' },
             ]}>
-              <Text style={styles.statusTxt}>{off ? off.label.toUpperCase() : (ticking || (v.state === 'post' ? finalLabel(v.statusLabel).main : v.state === 'pre' && v.kickoff ? dayWord(new Date(v.kickoff)) : v.statusLabel))}</Text>
+              <Text style={styles.statusTxt}>{off ? off.label : (ticking || (v.state === 'post' ? finalLabel(v.statusLabel).main : v.state === 'pre' && v.kickoff ? dayWord(new Date(v.kickoff)) : v.statusLabel))}</Text>
             </View>
             <Text style={styles.score} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{offScoreless ? '–  –' : v.state === 'pre' ? (v.kickoff ? clockText(new Date(v.kickoff)) : '–  –') : `${v.home.score} - ${v.away.score}`}</Text>
             {/* The pill names the state; this says what it means for the fixture,
-                because "POSTPONED" alone leaves the reader asking whether the
+                because "Postponed" alone leaves the reader asking whether the
                 score above it counts. */}
             {off ? (
               <Text style={styles.offNote}>
@@ -2094,7 +2085,7 @@ export default function EspnMatch({ id }: { id: string }) {
                     moment a real team sheet arrives. */}
                 {usingPredicted ? (
                   <View style={styles.predictedBar}>
-                    <MaterialCommunityIcons name="information-outline" size={14} color={t.accent} />
+                    <MaterialCommunityIcons name="information-outline" size={16} color={t.sub} />
                     <Text style={styles.predictedTxt}>
                       Predicted lineup — based on the last starting eleven. Updates
                       automatically when the official team sheet is published.
@@ -2482,9 +2473,9 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   root: { flex: 1, backgroundColor: t.bg },
   headOverlay: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10 },
   pullSpinner: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
-  statusBackdrop: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 11, backgroundColor: t.card },
-  compRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 18 },
-  starBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
+  statusBackdrop: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 11, backgroundColor: t.header },
+  compRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 },
+  starBtn: { marginRight: -11 },
   compName: { color: '#fff', fontSize: 13, fontFamily: fonts.semibold },
   compMeta: { color: 'rgba(255,255,255,0.65)', fontSize: 12, fontFamily: fonts.medium, marginTop: 1 },
   // Top-aligned, not centred. Centring measured each column against its own
@@ -2509,13 +2500,13 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   centerCol: { alignItems: 'center', gap: 8, minWidth: 120, flexShrink: 0, paddingTop: 6 },
   // The same rounded rect the leg badge uses, rather than the lozenge this was —
   // the two sit inches apart under the score and should read as one family.
-  statusPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 5 },
-  statusTxt: { color: '#fff', fontSize: 11, fontFamily: fonts.bold, letterSpacing: 0.8, fontVariant: ['tabular-nums'] },
+  statusPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
+  statusTxt: { color: '#fff', fontSize: 12, fontFamily: fonts.bold, fontVariant: ['tabular-nums'] },
   score: { color: '#fff', fontFamily: fonts.rowBold, fontSize: 40, lineHeight: 47, letterSpacing: -0.5, fontVariant: ['tabular-nums'], includeFontPadding: false },
   addedRow: { alignItems: 'center', marginTop: 6 },
-  addedTxt: { color: '#fff', fontSize: 11, fontFamily: fonts.bold, letterSpacing: 0.4, textTransform: 'uppercase', backgroundColor: 'rgba(255,255,255,0.18)', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 5, overflow: 'hidden', fontVariant: ['tabular-nums'] },
+  addedTxt: { color: '#fff', fontSize: 11, fontFamily: fonts.bold, backgroundColor: 'rgba(255,255,255,0.18)', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 5, overflow: 'hidden', fontVariant: ['tabular-nums'] },
   tieBand: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 8, marginTop: 10 },
-  tieLeg: { color: '#fff', fontSize: 11, fontFamily: fonts.bold, letterSpacing: 0.4, textTransform: 'uppercase', backgroundColor: 'rgba(255,255,255,0.18)', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 5, overflow: 'hidden' },
+  tieLeg: { color: '#fff', fontSize: 11, fontFamily: fonts.bold, backgroundColor: 'rgba(255,255,255,0.18)', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 5, overflow: 'hidden' },
   // Two lines reserved whichever club it is, so a one-line name ("Sunderland")
   // and a two-line one ("Brighton & Hove Albion") leave the Follow chip below
   // them at the same height on both sides instead of one sitting lower.
@@ -2528,13 +2519,13 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   // Borderless soft fill: an outline at this size reads as a form control
   // dropped into the header. Followed goes solid amber, so the state is
   // legible at a glance without reading the label.
-  followChip: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, minWidth: 80, height: 24, paddingHorizontal: 10, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.14)' },
+  followChip: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, minWidth: 84, height: 28, paddingHorizontal: 10, borderRadius: 6, backgroundColor: 'rgba(255,255,255,0.14)' },
   followChipOn: { backgroundColor: t.amber },
   followChipPressed: { opacity: 0.7 },
-  followChipTxt: { color: 'rgba(255,255,255,0.9)', fontSize: 11, fontFamily: fonts.semibold, letterSpacing: 0.3 },
+  followChipTxt: { color: 'rgba(255,255,255,0.9)', fontSize: 11, fontFamily: fonts.semibold },
   followChipTxtOn: { color: '#1A1205' },
-  penScore: { color: '#fff', fontSize: 12, fontFamily: fonts.bold, letterSpacing: 0.3, marginTop: 2, fontVariant: ['tabular-nums'] },
-  offNote: { color: 'rgba(255,255,255,0.82)', fontSize: 12, fontFamily: fonts.semibold, letterSpacing: 0.2, marginTop: 3, textAlign: 'center' },
+  penScore: { color: '#fff', fontSize: 12, fontFamily: fonts.bold, marginTop: 2, fontVariant: ['tabular-nums'] },
+  offNote: { color: 'rgba(255,255,255,0.82)', fontSize: 12, fontFamily: fonts.semibold, marginTop: 3, textAlign: 'center' },
   tieOutcome: { color: '#fff', fontSize: 11, fontFamily: fonts.semibold, width: '100%', textAlign: 'center', marginTop: 2 },
   tieDetail: { color: 'rgba(255,255,255,0.72)', fontSize: 12, fontFamily: fonts.medium, fontVariant: ['tabular-nums'] },
   tieAgg: { color: '#fff', fontSize: 12, fontFamily: fonts.bold, fontVariant: ['tabular-nums'] },
@@ -2552,23 +2543,23 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   // stats
   possCard: { padding: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   possBig: { fontFamily: fonts.rowBold, fontSize: 30, lineHeight: 31 },
-  possShort: { fontSize: 12, color: t.mute, letterSpacing: 0.5, textTransform: 'uppercase', fontFamily: fonts.medium },
+  possShort: { fontSize: 12, color: t.mute, fontFamily: fonts.medium },
   possLabel: { fontSize: 14, fontFamily: fonts.bold, letterSpacing: -0.1, color: t.text, marginBottom: 8 },
   possBar: { width: 110, height: 8, borderRadius: 4, backgroundColor: t.surface, overflow: 'hidden', flexDirection: 'row' },
   statTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 5 },
   statVal: { fontFamily: fonts.rowBold, fontSize: 18, color: t.text },
   statLabel: { fontSize: 14, color: t.sub, fontFamily: fonts.medium, flex: 1, textAlign: 'center' },
   // lineups
-  predictedBar: { flexDirection: 'row', alignItems: 'flex-start', gap: 7, backgroundColor: t.accentSoft, borderRadius: 10, paddingVertical: 9, paddingHorizontal: 11 },
-  predictedTxt: { flex: 1, color: t.accent, fontSize: 11, fontFamily: fonts.medium, lineHeight: 16 },
+  predictedBar: { flexDirection: 'row', alignItems: 'flex-start', gap: 7, paddingHorizontal: 2 },
+  predictedTxt: { flex: 1, color: t.sub, fontSize: 12, fontFamily: fonts.regular, lineHeight: 17 },
   lineHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
   lineTeam: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   lineShort: { fontSize: 15, fontFamily: fonts.semibold, color: t.text },
-  lineForm: { fontSize: 12, color: t.mute, letterSpacing: 0.5, fontFamily: fonts.regular },
+  lineForm: { fontSize: 12, color: t.mute, fontFamily: fonts.regular },
   lineXI: { fontSize: 14, fontFamily: fonts.bold, letterSpacing: -0.1, color: t.text },
   lineHint: { fontSize: 11, color: '#A7B2C2', marginTop: 2, fontFamily: fonts.regular },
   subTeamHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 },
-  subTeamTxt: { fontSize: 13, fontFamily: fonts.semibold, color: t.sub, letterSpacing: 0.4, textTransform: 'uppercase' },
+  subTeamTxt: { fontSize: 13, fontFamily: fonts.semibold, color: t.sub },
   benchGrid: { flexDirection: 'row', gap: 14 },
   benchCol: { flex: 1, gap: 11 },
   benchRow: { flexDirection: 'row', alignItems: 'center', gap: 9 },
@@ -2581,7 +2572,7 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   // green kept for coming on so the direction is still readable at a glance.
   benchSubOn: { fontSize: 11, fontFamily: fonts.bold, color: '#fff', backgroundColor: t.green, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 5, overflow: 'hidden', fontVariant: ['tabular-nums'] },
   benchSubOff: { fontSize: 11, fontFamily: fonts.bold, color: '#fff', backgroundColor: t.red, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 5, overflow: 'hidden', fontVariant: ['tabular-nums'] },
-  lineupForm: { fontSize: 11, color: '#fff', backgroundColor: t.red, fontFamily: fonts.bold, letterSpacing: 0.6, paddingHorizontal: 7, paddingVertical: 2.5, borderRadius: 5, overflow: 'hidden' },
+  lineupForm: { fontSize: 11, color: '#fff', backgroundColor: t.red, fontFamily: fonts.bold, paddingHorizontal: 7, paddingVertical: 2.5, borderRadius: 5, overflow: 'hidden' },
   // Tighter than the bench row on every fixed part — number, face, gaps — because
   // this column is half the card wide and the name is the part that has to fit.
   lineupGrid: { flexDirection: 'row', gap: 10 },
@@ -2602,7 +2593,7 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   // full point more truncates surnames that fit today.
   lineupName: { flexShrink: 1, minWidth: 0, fontSize: 14, lineHeight: 16, color: t.text, fontFamily: fonts.medium },
   goalPill: { flexDirection: 'row', alignItems: 'center', minWidth: 17, height: 17, borderRadius: 8.5, paddingHorizontal: 2, backgroundColor: '#fff', borderWidth: 1.2, borderColor: '#0B1626', justifyContent: 'center' },
-  goalPillCount: { fontSize: 9, fontFamily: fonts.bold, color: '#0B1626', marginLeft: 1, fontVariant: ['tabular-nums'] },
+  goalPillCount: { fontSize: 10, fontFamily: fonts.bold, color: '#0B1626', marginLeft: 1, fontVariant: ['tabular-nums'] },
   subGrid: { flexDirection: 'row', gap: 10 },
   subCol: { flex: 1, minWidth: 0 },
   // One change: minute + what he did on the first line, the two names under it.

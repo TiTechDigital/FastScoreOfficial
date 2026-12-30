@@ -3,11 +3,10 @@
 import type { ViewStyle } from 'react-native';
 import { colors } from './index';
 
-// Card depth. The app was built flat — hairline borders and nothing under them —
-// which reads as Flashscore but leaves it a step behind SofaScore, where every
-// card floats on a soft shadow. `shadow1` is the resting card; `shadow2` is a
-// raised surface (sheets, the match header, anything that sits over content).
-// Both carry iOS shadow* props and the Android `elevation` so they lift on both.
+// Depth. Content is flat: a card is told apart from the page by its surface
+// colour and by nothing else — a border and a shadow on top of that said the same
+// thing three times. A shadow is kept for what really does sit over the content
+// (`shadow2`), with iOS shadow* props and the Android `elevation`.
 export type Elevation = Pick<ViewStyle, 'shadowColor' | 'shadowOffset' | 'shadowOpacity' | 'shadowRadius' | 'elevation'>;
 
 export type Mode = 'light' | 'dark';
@@ -56,17 +55,16 @@ export type Theme = {
   text: string;        // primary
   sub: string;         // secondary
   mute: string;        // captions
-  // Header gradient (top of screens)
-  headerA: string;
-  headerB: string;
+  // The bar at the top of every screen: one flat colour, always dark enough for
+  // white text in both themes.
+  header: string;
   // Status (constant)
   live: string;
   green: string;
   red: string;
   amber: string;
   // Depth
-  shadow1: Elevation;  // resting card
-  shadow2: Elevation;  // raised surface (sheets, headers, floating)
+  shadow2: Elevation;  // raised surface (sheets, floating)
 };
 
 export function buildTheme(mode: Mode): Theme {
@@ -84,24 +82,20 @@ export function buildTheme(mode: Mode): Theme {
       accent, accent2, onAccent, accentSoft: rgba(accent, 0.16),
       bg: '#0B0F16', card: '#141A24', cardBorder: '#1A2230', surface: '#1B2330', divider: '#252F3E',
       text: '#EEF2F8', sub: '#9DA9BC', mute: '#6C7789',
-      headerA: darken(base, 0.52), headerB: darken(base, 0.44),
+      header: '#0F1E3C',
       live: '#FF5A63', green: '#2ECC71', red: '#FF5A52', amber: '#F5A623',
-      // On a near-black base a shadow has to be dark and tight to read at all —
-      // a wide soft one just greys the gap between cards. elevation carries it on
-      // Android, where a coloured shadow is ignored.
-      shadow1: { shadowColor: '#000000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.34, shadowRadius: 4, elevation: 3 },
       shadow2: { shadowColor: '#000000', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.5, shadowRadius: 14, elevation: 12 },
     };
   }
   return {
     mode, dark, teamId,
     accent, accent2, onAccent, accentSoft: rgba(accent, 0.10),
-    bg: colors.surface, card: colors.white, cardBorder: colors.surfaceAlt, surface: colors.surface, divider: colors.divider,
+    // The page is a clear step off white, since that step is all that separates
+    // a card from it.
+    bg: '#EFF2F7', card: colors.white, cardBorder: '#E3E9F1', surface: '#E9EDF4', divider: '#DCE2EB',
     text: colors.ink, sub: colors.slate, mute: colors.grey,
-    headerA: colors.navyDeep, headerB: '#0E3166',
+    header: colors.navyDeep,
     live: colors.redAlt, green: colors.green, red: colors.red, amber: colors.amber,
-    // A cool ink-tinted shadow, soft and low-opacity — the SofaScore card lift.
-    shadow1: { shadowColor: '#0B1626', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.07, shadowRadius: 4, elevation: 2 },
     shadow2: { shadowColor: '#0B1626', shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.12, shadowRadius: 16, elevation: 8 },
   };
 }

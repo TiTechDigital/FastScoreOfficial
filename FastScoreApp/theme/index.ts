@@ -51,9 +51,10 @@ export const fonts = {
   brand: 'BarlowCondensed_800ExtraBold_Italic',
 } as const;
 
+// Three steps, by size of the thing: a tag, a control, a container. Nothing in
+// between, so two boxes on one screen never differ by a point or two.
 export const radius = {
-  sm: 10,
-  md: 14,
-  lg: 18,
-  xl: 24,
+  sm: 6,
+  md: 10,
+  lg: 12,
 } as const;

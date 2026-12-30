@@ -543,7 +543,7 @@ export function matchView(m: Match, favCompIds: string[]) {
     match: m, home, away, comp: cmp, live, isFootball, hasTable, tabDefs, board, boardCols, periodChips, infoRows,
     homeColor: home.color, awayColor: away.color,
     scoreText: (m.hs === null ? '–' : m.hs) + ' : ' + (m.as === null ? '–' : m.as),
-    statusLabel: live ? (m.minute ? m.minute + "'" : m.period) : m.status === 'FT' ? 'FULL TIME' : 'TODAY ' + m.time,
+    statusLabel: live ? (m.minute ? m.minute + "'" : m.period) : m.status === 'FT' ? 'Full time' : 'Today ' + m.time,
     subScore: m.status === 'FT' ? 'Finished' : live ? 'In progress' : 'Not started',
     homeScorers: scorer('home'), awayScorers: scorer('away'),
     progress: live ? Math.min(100, Math.round(((m.minute || 45) / 90) * 100)) : m.status === 'FT' ? 100 : 0,

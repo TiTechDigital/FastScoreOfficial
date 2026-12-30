@@ -6,7 +6,6 @@
 // team gets the category alone.
 
 import { View, Text, StyleSheet } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import TeamLogo from './TeamLogo';
 import { colorFor, mono } from '../data/espn';
 import { colors, fonts } from '../theme';
@@ -22,36 +21,23 @@ export default function NewsArt({ teams = [], logos = [], category, height, comp
   const shown = teams.slice(0, compact ? 2 : 3);
   const crest = compact ? Math.round(height * 0.42) : Math.min(76, Math.round(height * 0.34));
   return (
-    <LinearGradient
-      colors={[colors.navyDeep, colors.navyDeeper]}
-      start={{ x: 0.1, y: 0 }}
-      end={{ x: 0.9, y: 1 }}
-      style={[styles.root, { height }]}
-    >
-      {/* Faint rings, the same decoration as the match and club headers. */}
-      <View style={[styles.ring, { width: height * 1.6, height: height * 1.6, borderRadius: height, right: -height * 0.6, top: -height * 0.5 }]} />
-      <View style={[styles.ring, { width: height, height, borderRadius: height / 2, left: -height * 0.35, bottom: -height * 0.45 }]} />
-
+    <View style={[styles.root, { height }]}>
       {shown.length ? (
-        <View style={[styles.crests, { gap: compact ? 6 : 22 }]}>
+        <View style={[styles.crests, { gap: compact ? 10 : 32 }]}>
           {shown.map((name, i) => (
-            <View key={name} style={[styles.plate, { width: crest + (compact ? 10 : 22), height: crest + (compact ? 10 : 22), borderRadius: (crest + 22) / 2 }]}>
-              <TeamLogo source={logos[i] ? { uri: logos[i] } : undefined} name={name} color={colorFor(name)} label={mono(name)} size={crest} />
-            </View>
+            <TeamLogo key={name} source={logos[i] ? { uri: logos[i] } : undefined} name={name} color={colorFor(name)} label={mono(name)} size={crest} />
           ))}
         </View>
       ) : null}
       {category && !compact ? <Text style={styles.cat}>{category}</Text> : null}
       {category && compact && !shown.length ? <Text style={styles.catSmall} numberOfLines={2}>{category}</Text> : null}
-    </LinearGradient>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { width: '100%', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', gap: 12 },
-  ring: { position: 'absolute', borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)' },
+  root: { width: '100%', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', gap: 12, backgroundColor: colors.navyDeep },
   crests: { flexDirection: 'row', alignItems: 'center' },
-  plate: { backgroundColor: 'rgba(255,255,255,0.07)', alignItems: 'center', justifyContent: 'center' },
-  cat: { color: 'rgba(255,255,255,0.75)', fontFamily: fonts.bold, fontSize: 13, letterSpacing: 0.4, textTransform: 'uppercase' },
-  catSmall: { color: 'rgba(255,255,255,0.8)', fontFamily: fonts.bold, fontSize: 11, letterSpacing: 0.4, textTransform: 'uppercase', textAlign: 'center', paddingHorizontal: 6 },
+  cat: { color: 'rgba(255,255,255,0.75)', fontFamily: fonts.bold, fontSize: 13 },
+  catSmall: { color: 'rgba(255,255,255,0.8)', fontFamily: fonts.bold, fontSize: 11, textAlign: 'center', paddingHorizontal: 6 },
 });

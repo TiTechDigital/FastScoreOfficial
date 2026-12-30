@@ -58,10 +58,7 @@ export default function ApiMatch({ id }: { id: number | string }) {
   return (
     <View style={styles.root}>
       {/* Header */}
-      <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
-        <View style={StyleSheet.absoluteFill}>
-          <View style={{ flex: 1, backgroundColor: '#0B1626' }} />
-        </View>
+      <View style={[styles.header, { paddingTop: insets.top + 4 }]}>
         <View style={styles.compRow}>
           <BackButton />
           {/* The competition opens its own page, the same way it does on the
@@ -78,7 +75,7 @@ export default function ApiMatch({ id }: { id: number | string }) {
           </View>
           <View style={styles.centerCol}>
             <View style={[styles.statusPill, { backgroundColor: s.live ? t.live : off ? (off.final ? t.red : t.amber) : 'rgba(255,255,255,0.16)' }]}>
-              <Text style={styles.statusTxt}>{off ? off.label.toUpperCase() : s.live ? (e.status?.description || 'LIVE') : s.status === 'FT' ? 'FULL TIME' : s.label}</Text>
+              <Text style={styles.statusTxt}>{off ? off.label : s.live ? (e.status?.description || 'Live') : s.status === 'FT' ? 'Full time' : s.label}</Text>
             </View>
             <Text style={styles.score} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{s.status === 'SCHED' || offScoreless ? '–  –' : `${e.homeScore?.current ?? 0} - ${e.awayScore?.current ?? 0}`}</Text>
             {off ? (
@@ -98,7 +95,7 @@ export default function ApiMatch({ id }: { id: number | string }) {
 
       <UnderlineTabs tabs={tabs} active={tab} onSelect={setTab} />
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.body}>
+      <ScrollView contentContainerStyle={styles.body}>
         {tab === 'summary' ? (
           timeline.length ? (
             <Card style={{ paddingHorizontal: 8, paddingTop: 14, paddingBottom: 6 }}>
@@ -157,7 +154,7 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   root: { flex: 1, backgroundColor: t.bg },
   center: { alignItems: 'center', justifyContent: 'center' },
   backFloat: { position: 'absolute', left: 16 },
-  header: { paddingHorizontal: 16, paddingBottom: 12, backgroundColor: '#0B1626', overflow: 'hidden' },
+  header: { paddingHorizontal: 16, paddingBottom: 12, backgroundColor: t.header },
   compRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 18 },
   compName: { color: '#fff', fontSize: 13, fontFamily: fonts.semibold },
   compMeta: { color: 'rgba(255,255,255,0.65)', fontSize: 12, fontFamily: fonts.medium, marginTop: 1 },
@@ -167,15 +164,15 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   // and were set under the caption text on it.
   teamName: { color: '#fff', fontSize: 15, fontFamily: fonts.semibold, textAlign: 'center', lineHeight: 18 },
   centerCol: { alignItems: 'center', gap: 8, minWidth: 116, flexShrink: 0 },
-  statusPill: { paddingHorizontal: 11, paddingVertical: 4, borderRadius: 20 },
-  statusTxt: { color: '#fff', fontSize: 11, fontFamily: fonts.bold, letterSpacing: 0.6 },
-  offNote: { color: 'rgba(255,255,255,0.82)', fontSize: 12, fontFamily: fonts.semibold, letterSpacing: 0.2, marginTop: 3, textAlign: 'center' },
+  statusPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
+  statusTxt: { color: '#fff', fontSize: 12, fontFamily: fonts.bold },
+  offNote: { color: 'rgba(255,255,255,0.82)', fontSize: 12, fontFamily: fonts.semibold, marginTop: 3, textAlign: 'center' },
   score: { color: '#fff', fontFamily: fonts.rowBold, fontSize: 40, lineHeight: 47, letterSpacing: -0.5, fontVariant: ['tabular-nums'], includeFontPadding: false },
   body: { padding: 14, paddingBottom: 28 },
   none: { textAlign: 'center', color: t.mute, fontSize: 13, paddingVertical: 40, fontFamily: fonts.regular },
   possCard: { padding: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   possBig: { fontFamily: fonts.rowBold, fontSize: 30, lineHeight: 31 },
-  possShort: { fontSize: 11, color: t.mute, letterSpacing: 0.5, textTransform: 'uppercase', fontFamily: fonts.medium },
+  possShort: { fontSize: 11, color: t.mute, fontFamily: fonts.medium },
   possLabel: { fontSize: 14, fontFamily: fonts.bold, letterSpacing: -0.1, color: t.text, marginBottom: 8 },
   possBar: { width: 110, height: 8, borderRadius: 4, backgroundColor: t.surface, overflow: 'hidden', flexDirection: 'row' },
   statTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 5 },

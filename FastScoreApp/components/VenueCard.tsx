@@ -52,7 +52,7 @@ export default function VenueCard({ venue, teamId, name }: { venue: VenueView; t
           <Image source={{ uri: venue.photo }} style={styles.photo} contentFit="cover" transition={200} cachePolicy="memory-disk" />
         ) : null}
         <View style={styles.row}>
-          <View style={styles.icon}><MaterialCommunityIcons name="stadium-variant" size={18} color={t.accent} /></View>
+          <View style={styles.icon}><MaterialCommunityIcons name="stadium-variant" size={24} color={t.sub} /></View>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={styles.name} numberOfLines={1}>{venue.name}</Text>
             <Text style={styles.sub} numberOfLines={1}>{[venue.city, facts].filter(Boolean).join('  ·  ')}</Text>
@@ -68,7 +68,7 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   card: { paddingTop: 14, paddingBottom: 4, overflow: 'hidden' },
   photo: { height: 150, marginHorizontal: 16, borderRadius: 10, backgroundColor: t.surface },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
-  icon: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: t.surface },
+  icon: { width: 24, alignItems: 'center' },
   name: { color: t.text, fontSize: 15, fontFamily: fonts.semibold },
   sub: { color: t.mute, fontSize: 12, fontFamily: fonts.regular, marginTop: 2 },
 });

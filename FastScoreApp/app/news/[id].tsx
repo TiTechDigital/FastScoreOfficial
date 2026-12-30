@@ -9,6 +9,7 @@
 
 import { useMemo, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import { Image } from 'expo-image';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import Pressable from '../../components/Pressable';
@@ -38,7 +39,7 @@ export default function Story() {
   if (!s) {
     return (
       <View style={[styles.root, { paddingTop: insets.top + 6, paddingHorizontal: 14 }]}>
-        <View style={styles.backPlain}><BackButton /></View>
+        <View style={styles.backPlain}><BackButton backed /></View>
         <View style={styles.missingBox}>
           <MaterialCommunityIcons name="newspaper-remove" size={36} color={t.mute} />
           <Text style={styles.missingTitle}>Story unavailable</Text>
@@ -53,7 +54,8 @@ export default function Story() {
 
   return (
     <View style={styles.root}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: insets.bottom + 30 }}>
+      <StatusBar style={t.dark ? 'light' : 'dark'} />
+      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 30 }}>
         {s.body && !s.image ? (
           <NewsArt teams={s.teams} logos={s.teamLogos} category={s.category} height={insets.top + 220} />
         ) : s.image && !dead ? (
@@ -105,7 +107,7 @@ export default function Story() {
         </View>
       </ScrollView>
 
-      <View style={[styles.backAbs, { top: insets.top + 6 }]}><BackButton /></View>
+      <View style={[styles.backAbs, { top: insets.top + 6 }]}><BackButton backed /></View>
     </View>
   );
 }

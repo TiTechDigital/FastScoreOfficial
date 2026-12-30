@@ -4,7 +4,7 @@ import { Image } from 'expo-image';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import Pressable from './Pressable';
 import { router } from 'expo-router';
-import { colors, fonts } from '../theme';
+import { colors, fonts, radius } from '../theme';
 import { useTheme } from '../store';
 import { toHref, Nav } from '../data/nav';
 import { warmProfile } from '../data/player';
@@ -231,7 +231,17 @@ export function CountryFlag({ country, width = 16 }: { country?: string; width?:
 
 export function Card({ children, style }: { children: ReactNode; style?: ViewStyle | ViewStyle[] }) {
   const t = useTheme();
-  return <View style={[styles.card, { backgroundColor: t.card, borderColor: t.cardBorder }, t.shadow1, style]}>{children}</View>;
+  return <View style={[styles.card, { backgroundColor: t.card }, style]}>{children}</View>;
+}
+
+/**
+ * The line between two rows of a list, drawn the way the platforms draw it: it
+ * starts where the row's text starts, not at the card's edge. `inset` is that
+ * distance. Goes last inside the row; the final row has none.
+ */
+export function Separator({ inset = 0 }: { inset?: number }) {
+  const t = useTheme();
+  return <View pointerEvents="none" style={{ position: 'absolute', left: inset, right: 0, bottom: 0, height: StyleSheet.hairlineWidth, backgroundColor: t.divider }} />;
 }
 
 export function SectionLabel({ children, style }: { children: ReactNode; style?: TextStyle }) {
@@ -242,15 +252,15 @@ export function SectionLabel({ children, style }: { children: ReactNode; style?:
 export function Pill({ active, label, onPress, dark }: { active: boolean; label: string; onPress?: () => void; dark?: boolean }) {
   const t = useTheme();
   if (dark) {
-    // Sits on the dark header gradient — active pill uses the team accent.
+    // Sits on the dark header.
     return (
       <Pressable onPress={onPress} style={[styles.pill, { backgroundColor: active ? '#fff' : 'rgba(255,255,255,0.14)' }]}>
-        <Text style={[styles.pillTxt, { color: active ? t.headerA : 'rgba(255,255,255,0.82)' }]}>{label}</Text>
+        <Text style={[styles.pillTxt, { color: active ? t.header : 'rgba(255,255,255,0.82)' }]}>{label}</Text>
       </Pressable>
     );
   }
   return (
-    <Pressable onPress={onPress} style={[styles.pill, active ? { backgroundColor: t.accent } : { backgroundColor: t.card, borderWidth: StyleSheet.hairlineWidth, borderColor: t.cardBorder }]}>
+    <Pressable onPress={onPress} style={[styles.pill, active ? { backgroundColor: t.accent } : { backgroundColor: t.surface }]}>
       <Text style={[styles.pillTxt, { color: active ? t.onAccent : t.sub }]}>{label}</Text>
     </Pressable>
   );
@@ -315,9 +325,9 @@ export function StatBars({ homePct, awayPct, homeColor, awayColor }: { homePct: 
 }
 
 export const styles = StyleSheet.create({
-  card: { backgroundColor: colors.white, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.surfaceAlt },
+  card: { backgroundColor: colors.white, borderRadius: radius.lg },
   sectionLabel: { fontSize: 14, fontFamily: fonts.bold, letterSpacing: -0.1, color: colors.ink },
-  pill: { paddingVertical: 7, paddingHorizontal: 15, borderRadius: 20, alignSelf: 'flex-start' },
+  pill: { paddingVertical: 7, paddingHorizontal: 14, borderRadius: radius.md, alignSelf: 'flex-start' },
   pillOn: { backgroundColor: colors.blue },
   pillOff: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border },
   darkPillOn: { backgroundColor: colors.white },

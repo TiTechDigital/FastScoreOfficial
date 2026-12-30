@@ -56,14 +56,15 @@ export default function RootLayout() {
   );
 }
 
-// Inside the provider so the status bar and the root background follow the
-// app's own theme. A fixed "dark" status bar drew dark icons on the dark theme,
-// and the stack's default white background flashed between screens.
+// Inside the provider so the root background follows the app's own theme: the
+// stack's default white background flashed between screens. The clock is always
+// light, because the bar behind it is dark in both themes; the few screens with
+// no header (tutorial, follow, an article) set their own.
 function Themed() {
   const t = useTheme();
   return (
     <>
-      <StatusBar style={t.mode === 'dark' ? 'light' : 'dark'} />
+      <StatusBar style="light" />
       {/* The platform's own push — a slide in from the right on iOS, the
           Material transition on Android — with swipe-back from anywhere on the
           screen, not only the edge. A cross-fade between pages is what made

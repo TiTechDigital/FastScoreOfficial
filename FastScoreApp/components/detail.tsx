@@ -1,6 +1,8 @@
 import { ReactNode, useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Platform } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import Pressable from './Pressable';
+import IconButton from './IconButton';
 import type { ScrollViewInstance } from 'react-native';
 import { router } from 'expo-router';
 import { colors, fonts } from '../theme';
@@ -8,11 +10,18 @@ import { useTheme } from '../store';
 import { ChevronLeft, ChevronRight, Star } from './icons';
 import { select } from '../data/haptics';
 
-export function BackButton({ onPress }: { onPress?: () => void }) {
+/**
+ * Back, with the platform's own mark: a chevron on iOS, an arrow on Android.
+ * Bare on a header. `backed` puts a dark disc behind it, for the places it sits
+ * on a photograph or on the page itself and white alone could vanish.
+ */
+export function BackButton({ onPress, backed }: { onPress?: () => void; backed?: boolean }) {
   return (
-    <Pressable onPress={onPress ?? (() => router.back())} style={styles.backBtn} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back">
-      <ChevronLeft size={14} color="#fff" />
-    </Pressable>
+    <IconButton onPress={onPress ?? (() => router.back())} style={backed ? styles.backBacked : styles.back} accessibilityLabel="Back">
+      {Platform.OS === 'android'
+        ? <MaterialCommunityIcons name="arrow-left" size={24} color="#fff" />
+        : <ChevronLeft size={backed ? 17 : 20} color="#fff" strokeWidth={1.8} />}
+    </IconButton>
   );
 }
 
@@ -81,7 +90,10 @@ export function InfoRow({ label, value, valueColor, chevron, last, onPress }: { 
 }
 
 const styles = StyleSheet.create({
-  backBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center' },
+  // Pulled left so the glyph itself, not the target around it, lines up with
+  // the text below.
+  back: { marginLeft: -14 },
+  backBacked: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.45)' },
   tabsWrap: { backgroundColor: colors.white, borderBottomWidth: StyleSheet.hairlineWidth },
   tabsRow: { paddingHorizontal: 8, gap: 4 },
   tab: { alignItems: 'center', paddingHorizontal: 12, paddingTop: 13, paddingBottom: 11, borderBottomWidth: 2 },

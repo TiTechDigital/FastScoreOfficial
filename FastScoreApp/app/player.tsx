@@ -15,7 +15,6 @@ import { View, Text, StyleSheet } from 'react-native';
 import Pressable from '../components/Pressable';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
 import { BackButton } from '../components/detail';
@@ -169,13 +168,7 @@ function PlayerShell({ name, club, looking, failed, notes, onRetry, photo, posit
   const styles = useMemo(() => makeStyles(t), [t]);
   return (
     <View style={styles.root}>
-      <LinearGradient
-        colors={[t.headerA, t.headerB, t.headerB]}
-        locations={[0, 0.6, 1]}
-        start={{ x: 0.1, y: 0 }}
-        end={{ x: 0.9, y: 1 }}
-        style={{ paddingTop: insets.top + 10, paddingHorizontal: 16, paddingBottom: 20 }}
-      >
+      <View style={{ paddingTop: insets.top + 4, paddingHorizontal: 16, paddingBottom: 18, backgroundColor: t.header }}>
         <View style={styles.topRow}>
           <BackButton />
           <View style={{ flex: 1 }} />
@@ -185,7 +178,7 @@ function PlayerShell({ name, club, looking, failed, notes, onRetry, photo, posit
               travel with the tap, so the header is complete from the first frame
               and only the body below it is waiting. */}
           <View style={styles.photo}>
-            {photo ? <Image source={{ uri: photo }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : <MaterialCommunityIcons name="account" size={40} color="rgba(255,255,255,0.35)" />}
+            {photo ? <Image source={{ uri: photo }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : <MaterialCommunityIcons name="account" size={56} color="rgba(255,255,255,0.4)" />}
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.name}>{name}</Text>
@@ -197,7 +190,7 @@ function PlayerShell({ name, club, looking, failed, notes, onRetry, photo, posit
             {position ? <Text style={styles.pos}>{position}</Text> : null}
           </View>
         </View>
-      </LinearGradient>
+      </View>
 
       {looking ? (
         <PlayerSkeleton />
@@ -224,16 +217,16 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   state: { alignItems: 'center', paddingVertical: 56, paddingHorizontal: 32, gap: 6 },
   stateTitle: { color: t.text, fontSize: 16, fontFamily: fonts.semibold, marginTop: 8 },
   stateSub: { color: t.mute, fontSize: 13, fontFamily: fonts.regular, textAlign: 'center' },
-  retry: { marginTop: 14, paddingHorizontal: 22, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  retry: { marginTop: 14, paddingHorizontal: 22, height: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   retryTxt: { fontSize: 14, fontFamily: fonts.semibold },
   root: { flex: 1, backgroundColor: t.bg },
   topRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 },
-  eyebrow: { flex: 1, color: 'rgba(255,255,255,0.6)', fontSize: 11, letterSpacing: 0.4, textTransform: 'uppercase', fontFamily: fonts.medium },
+  eyebrow: { flex: 1, color: 'rgba(255,255,255,0.6)', fontSize: 11, fontFamily: fonts.medium },
   name: { color: '#fff', fontFamily: fonts.bold, fontSize: 22, letterSpacing: -0.3, lineHeight: 27 },
   club: { color: 'rgba(255,255,255,0.7)', fontSize: 13, fontFamily: fonts.semibold, marginTop: 4 },
   pos: { color: 'rgba(255,255,255,0.55)', fontSize: 12, fontFamily: fonts.regular, marginTop: 3 },
   idRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  photo: { width: 76, height: 76, borderRadius: 38, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: 'rgba(255,255,255,0.14)', backgroundColor: 'rgba(255,255,255,0.10)' },
+  photo: { width: 76, height: 76, borderRadius: 38, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.10)' },
   body: { padding: 14 },
   emptyCard: { paddingHorizontal: 16, paddingVertical: 18 },
   emptyTitle: { fontSize: 14, fontFamily: fonts.semibold, color: t.text, marginBottom: 6 },

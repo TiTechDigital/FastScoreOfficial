@@ -70,7 +70,7 @@ export function LiveTableSwitch({ playing, live, onChange }: { playing: number; 
   const Opt = ({ on, label, isLive }: { on: boolean; label: string; isLive?: boolean }) => (
     <Pressable
       onPress={() => { if (!on) select(); onChange(!!isLive); }}
-      style={[styles.switchOpt, on && { backgroundColor: t.card, borderColor: t.cardBorder }]}
+      style={[styles.switchOpt, on && { backgroundColor: t.card }]}
     >
       {isLive ? <View style={[styles.switchDot, { backgroundColor: t.live }]} /> : null}
       <Text style={[styles.switchTxt, { color: on ? t.text : t.mute }]}>{label}</Text>
@@ -116,7 +116,7 @@ export default function StandingsTable({ rows, legend = true, pressable = true, 
         <HeadCell w={COL.d}>D</HeadCell>
         <HeadCell w={COL.l}>L</HeadCell>
         <HeadCell w={COL.gd}>GD</HeadCell>
-        <HeadCell w={COL.pts}>PTS</HeadCell>
+        <HeadCell w={COL.pts}>Pts</HeadCell>
       </View>
       {sorted.map((r) => {
         const draws = Math.max(0, r.played - r.w - r.l);
@@ -196,7 +196,7 @@ export function TableLegend({ groups }: { groups: TableRowVM[][] }) {
 
 const styles = StyleSheet.create({
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 2, paddingBottom: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(127,127,127,0.18)' },
-  head: { fontSize: 11, fontFamily: fonts.semibold, letterSpacing: 0.5, textTransform: 'uppercase' },
+  head: { fontSize: 11, fontFamily: fonts.semibold },
   row: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 40, paddingVertical: 6, paddingHorizontal: 2, borderTopWidth: StyleSheet.hairlineWidth },
   posCell: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
   posBox: { minWidth: 22, height: 22, borderRadius: 6, paddingHorizontal: 3, alignItems: 'center', justifyContent: 'center' },
@@ -210,11 +210,11 @@ const styles = StyleSheet.create({
   // played columns beside it are fighting for the same width.
   teamName: { flexShrink: 1, fontSize: 14, fontFamily: fonts.semibold },
   playingDot: { width: 5, height: 5, borderRadius: 2.5 },
-  move: { fontSize: 9, fontFamily: fonts.bold, fontVariant: ['tabular-nums'] },
+  move: { fontSize: 10, fontFamily: fonts.bold, fontVariant: ['tabular-nums'] },
   num: { textAlign: 'center', fontSize: 13, lineHeight: 16, fontFamily: fonts.rowRegular, fontVariant: ['tabular-nums'], includeFontPadding: false },
   pts: { textAlign: 'center', fontFamily: fonts.rowBold, fontSize: 14, lineHeight: 17, fontVariant: ['tabular-nums'], includeFontPadding: false },
   switch: { flexDirection: 'row', alignSelf: 'flex-start', borderRadius: 10, padding: 3, gap: 2 },
-  switchOpt: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 30, borderRadius: 8, borderWidth: 1, borderColor: 'transparent' },
+  switchOpt: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 30, borderRadius: 8 },
   switchDot: { width: 6, height: 6, borderRadius: 3 },
   switchTxt: { fontSize: 13, fontFamily: fonts.semibold },
   switchNote: { fontSize: 12, fontFamily: fonts.regular, paddingHorizontal: 2 },

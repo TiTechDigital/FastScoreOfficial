@@ -5,7 +5,6 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import Pressable from './Pressable';
 import type { ScrollViewInstance } from 'react-native';
 import { leagueNavForName } from '../data/league';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackButton, UnderlineTabs, InfoRow } from './detail';
 import PageSkeleton from './PageSkeleton';
@@ -25,12 +24,6 @@ import type { Theme } from '../theme/theme';
 
 const HOME_COLOR = '#1D3A6E', AWAY_COLOR = '#8E1B45';
 const POLL_MS = 1_000;
-
-function hexA(hex: string, a: number): string {
-  const h = hex.replace('#', '');
-  const r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
-  return `rgba(${r},${g},${b},${a})`;
-}
 
 // Detail page for a fixture ESPN doesn't carry, served entirely by Bzzoiro.
 // Same layout as the ESPN screen so the two feel identical to use.
@@ -184,10 +177,7 @@ export default function BzzMatch({ id }: { id: string }) {
 
   return (
     <View style={styles.root}>
-      <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 12, backgroundColor: '#0B1626', overflow: 'hidden' }}>
-        <LinearGradient colors={[hexA(HOME_COLOR, 0.45), hexA(HOME_COLOR, 0)]} start={{ x: 0, y: 0 }} end={{ x: 0.85, y: 0.9 }} style={StyleSheet.absoluteFill} />
-        <LinearGradient colors={[hexA(AWAY_COLOR, 0), hexA(AWAY_COLOR, 0.45)]} start={{ x: 0.15, y: 0.1 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(11,22,38,0.30)' }]} />
+      <View style={{ paddingTop: insets.top + 4, paddingHorizontal: 16, paddingBottom: 12, backgroundColor: t.header }}>
 
         <View style={styles.compRow}>
           <BackButton />
@@ -206,7 +196,7 @@ export default function BzzMatch({ id }: { id: string }) {
           </View>
           <View style={styles.centerCol}>
             <View style={[styles.statusPill, v.live ? { backgroundColor: t.live } : off ? { backgroundColor: off.final ? t.red : t.amber } : { backgroundColor: 'rgba(255,255,255,0.16)' }]}>
-              <Text style={styles.statusTxt}>{off ? off.label.toUpperCase() : v.live ? v.statusLabel : finalLabel(v.statusLabel).main}</Text>
+              <Text style={styles.statusTxt}>{off ? off.label : v.live ? v.statusLabel : finalLabel(v.statusLabel).main}</Text>
             </View>
             <Text style={styles.score} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{v.sched || offScoreless ? '–  –' : `${v.home.score} - ${v.away.score}`}</Text>
             {off ? (
@@ -240,7 +230,7 @@ export default function BzzMatch({ id }: { id: string }) {
         style={{ flex: 1 }}
       >
         {tabDefs.map((pageTab) => (
-          <ScrollView key={pageTab.id} style={{ width }} showsVerticalScrollIndicator={false} contentContainerStyle={styles.body}>
+          <ScrollView key={pageTab.id} style={{ width }} contentContainerStyle={styles.body}>
 
                 {pageTab.id === 'summary' ? (
               <View style={{ gap: 12 }}>
@@ -437,9 +427,9 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   // and were set under the caption text on it.
   teamName: { color: '#fff', fontSize: 15, fontFamily: fonts.semibold, textAlign: 'center', lineHeight: 18 },
   centerCol: { alignItems: 'center', gap: 8, minWidth: 120, flexShrink: 0 },
-  statusPill: { paddingHorizontal: 11, paddingVertical: 4, borderRadius: 20 },
-  statusTxt: { color: '#fff', fontSize: 11, fontFamily: fonts.bold, letterSpacing: 0.8 },
-  offNote: { color: 'rgba(255,255,255,0.82)', fontSize: 12, fontFamily: fonts.semibold, letterSpacing: 0.2, marginTop: 3, textAlign: 'center' },
+  statusPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
+  statusTxt: { color: '#fff', fontSize: 12, fontFamily: fonts.bold },
+  offNote: { color: 'rgba(255,255,255,0.82)', fontSize: 12, fontFamily: fonts.semibold, marginTop: 3, textAlign: 'center' },
   score: { color: '#fff', fontFamily: fonts.rowBold, fontSize: 40, lineHeight: 47, letterSpacing: -0.5, fontVariant: ['tabular-nums'], includeFontPadding: false },
   progressTrack: { marginTop: 16, height: 3, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.16)', overflow: 'hidden' },
   progressFill: { height: '100%', backgroundColor: '#7FB2FF' },
@@ -447,7 +437,7 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   note: { color: t.mute, fontSize: 13, fontFamily: fonts.regular, textAlign: 'center', paddingVertical: 16, paddingHorizontal: 20 },
   possCard: { padding: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   possBig: { fontFamily: fonts.rowBold, fontSize: 30, lineHeight: 31 },
-  possShort: { fontSize: 12, color: t.mute, letterSpacing: 0.5, textTransform: 'uppercase', fontFamily: fonts.medium },
+  possShort: { fontSize: 12, color: t.mute, fontFamily: fonts.medium },
   possLabel: { fontSize: 14, fontFamily: fonts.bold, letterSpacing: -0.1, color: t.text, marginBottom: 8 },
   possBar: { width: 110, height: 8, borderRadius: 4, backgroundColor: t.surface, overflow: 'hidden', flexDirection: 'row' },
   statTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 5 },
@@ -457,14 +447,14 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   lineTeam: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   lineDot: { width: 26, height: 26, borderRadius: 13 },
   lineShort: { fontSize: 15, fontFamily: fonts.semibold, color: t.text },
-  lineForm: { fontSize: 12, color: t.mute, letterSpacing: 0.5, fontFamily: fonts.regular },
+  lineForm: { fontSize: 12, color: t.mute, fontFamily: fonts.regular },
   lineXI: { fontSize: 14, fontFamily: fonts.bold, letterSpacing: -0.1, color: t.text },
   lineHint: { fontSize: 11, color: '#A7B2C2', marginTop: 2, fontFamily: fonts.regular },
   subGrid: { flexDirection: 'row', gap: 10 },
   subCol: { flex: 1 },
   subTeamHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 },
   subTeamDot: { width: 12, height: 12, borderRadius: 6 },
-  subTeamTxt: { fontSize: 13, fontFamily: fonts.semibold, color: t.sub, letterSpacing: 0.4, textTransform: 'uppercase' },
+  subTeamTxt: { fontSize: 13, fontFamily: fonts.semibold, color: t.sub },
   coachRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: t.surface, marginTop: 12, paddingTop: 10 },
   coachTxt: { fontSize: 13, color: t.mute, fontFamily: fonts.regular, flexShrink: 1 },
   subNone: { fontSize: 13, color: t.mute, fontFamily: fonts.regular, paddingVertical: 8 },

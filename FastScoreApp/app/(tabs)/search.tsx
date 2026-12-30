@@ -1,13 +1,13 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { View, Text, TextInput, ScrollView, StyleSheet } from 'react-native';
+import { useScrollToTop } from 'expo-router';
 import { Image } from 'expo-image';
 import Pressable from '../../components/Pressable';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import SkeletonRows from '../../components/SkeletonRows';
 import { useRecent, rememberRecent, clearRecent, type RecentItem } from '../../data/recent';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Card, SectionLabel, CompCrest, go } from '../../components/ui';
+import { Card, SectionLabel, CompCrest, go, Separator } from '../../components/ui';
 import { SearchIcon, ChevronRight } from '../../components/icons';
 import TeamLogo from '../../components/TeamLogo';
 import { famousTeams } from '../../data/famous';
@@ -32,6 +32,9 @@ const POPULAR_GIVE_UP_MS = 15_000;
 export default function Search() {
   const insets = useSafeAreaInsets();
   const tabInset = useTabBarInset();
+  // A second tap on the tab you are on goes back to the top.
+  const listRef = useRef<any>(null);
+  useScrollToTop(listRef);
   const t = useTheme();
   const styles = useMemo(() => makeStyles(t), [t]);
   const [query, setQuery] = useState('');
@@ -85,7 +88,7 @@ export default function Search() {
 
   return (
     <View style={styles.root}>
-      <LinearGradient colors={[t.headerA, t.headerB]} start={{ x: 0.1, y: 0 }} end={{ x: 0.9, y: 1 }} style={{ paddingTop: insets.top + 12, paddingHorizontal: 16, paddingBottom: 14 }}>
+      <View style={{ paddingTop: insets.top + 12, paddingHorizontal: 16, paddingBottom: 14, backgroundColor: t.header }}>
         <View style={styles.searchBox}>
           <SearchIcon size={15} color="rgba(255,255,255,0.7)" strokeWidth={2} />
           <TextInput
@@ -102,9 +105,9 @@ export default function Search() {
             style={styles.input}
           />
         </View>
-      </LinearGradient>
+      </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.body, { paddingBottom: tabInset }]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+      <ScrollView ref={listRef} scrollIndicatorInsets={{ bottom: tabInset }} contentContainerStyle={[styles.body, { paddingBottom: tabInset }]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         {q.length < 2 ? (
           <>
             {recent.length ? (
@@ -117,7 +120,7 @@ export default function Search() {
                 </View>
                 <Card style={{ overflow: 'hidden', marginBottom: 16 }}>
                   {recent.map((r, i) => (
-                    <Pressable key={r.key} style={[styles.row, i === recent.length - 1 && { borderBottomWidth: 0 }]} onPress={() => open(r)}>
+                    <Pressable key={r.key} style={styles.row} onPress={() => open(r)}>
                       {r.kind === 'league'
                         ? <CompCrest size={28} radius={8} color={r.color || t.accent} label={mono(r.name)} logo={r.img} fontSize={9} />
                         : <TeamLogo source={r.img ? { uri: r.img } : undefined} name={r.kind === 'team' ? r.name : undefined} color={r.color || t.accent} label={mono(r.name)} size={28} fontSize={9} />}
@@ -126,6 +129,7 @@ export default function Search() {
                         {r.sub?.trim() ? <Text style={styles.sub} numberOfLines={1}>{r.sub}</Text> : null}
                       </View>
                       <MaterialCommunityIcons name="history" size={16} color={t.mute} />
+                      {i < recent.length - 1 ? <Separator inset={53} /> : null}
                     </Pressable>
                   ))}
                 </Card>
@@ -137,7 +141,7 @@ export default function Search() {
                 {popular.map((c, i) => (
                   <Pressable
                     key={c.key}
-                    style={[styles.row, i === popular.length - 1 && { borderBottomWidth: 0 }]}
+                    style={styles.row}
                     onPress={() => open({ key: `t:${c.name}`, kind: 'team', name: c.name, sub: c.country, img: c.crest, color: colorFor(c.name), nav: teamNavForName(c.name, c.tier, c.country) })}
                   >
                     <TeamLogo
@@ -153,6 +157,7 @@ export default function Search() {
                       {c.country ? <Text style={styles.sub}>{c.country}</Text> : null}
                     </View>
                     <ChevronRight size={12} color={t.mute} />
+                    {i < popular.length - 1 ? <Separator inset={53} /> : null}
                   </Pressable>
                 ))}
               </Card>
@@ -169,7 +174,7 @@ export default function Search() {
                   {teams.map((c, i) => (
                     <Pressable
                       key={c.id}
-                      style={[styles.row, i === teams.length - 1 && { borderBottomWidth: 0 }]}
+                      style={styles.row}
                       onPress={() => open({ key: `t:${c.id}`, kind: 'team', name: displayTeamName(c.name, rowTier(c.name, c.league)), sub: [c.league, c.country].filter(Boolean).join(' · '), img: c.crest, color: colorFor(c.name), nav: teamNavForId(c.id) })}
                     >
                       <TeamLogo source={{ uri: c.crest }} name={c.name} color={colorFor(c.name)} label={mono(c.name)} size={28} fontSize={9} />
@@ -192,6 +197,7 @@ export default function Search() {
                         ) : null}
                       </View>
                       <ChevronRight size={12} color={t.mute} />
+                      {i < teams.length - 1 ? <Separator inset={53} /> : null}
                     </Pressable>
                   ))}
                 </Card>
@@ -207,7 +213,7 @@ export default function Search() {
                     players.map((p, i) => (
                       <Pressable
                         key={(p.pid || p.name) + i}
-                        style={[styles.row, i === players.length - 1 && { borderBottomWidth: 0 }]}
+                        style={styles.row}
                         onPress={() => open({ key: `p:${p.pid || p.name}`, kind: 'player', name: p.name, sub: p.club, img: p.photo || p.badge, color: colorFor(p.name), nav: { type: 'player', name: p.name, teamId: p.club, full: p.name, pid: p.pid, photo: p.photo } as any })}
                       >
                         <PlayerFace hit={p} />
@@ -216,6 +222,7 @@ export default function Search() {
                           <Text style={styles.sub}>{p.club || 'Player'}</Text>
                         </View>
                         <ChevronRight size={12} color={t.mute} />
+                        {i < players.length - 1 ? <Separator inset={53} /> : null}
                       </Pressable>
                     ))
                   )}
@@ -229,7 +236,7 @@ export default function Search() {
                   {leagues.map((l, i) => (
                     <Pressable
                       key={l.id}
-                      style={[styles.row, i === leagues.length - 1 && { borderBottomWidth: 0 }]}
+                      style={styles.row}
                       // A row standing for several divisions carries its own
                       // `name:` nav, which is what makes the competition page
                       // merge them. Everything else opens by id, as before.
@@ -243,6 +250,7 @@ export default function Search() {
                         {l.country ? <Text style={styles.sub}>{l.country}</Text> : null}
                       </View>
                       <ChevronRight size={12} color={t.mute} />
+                      {i < leagues.length - 1 ? <Separator inset={53} /> : null}
                     </Pressable>
                   ))}
                 </Card>
@@ -288,13 +296,13 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   input: { flex: 1, color: '#fff', fontSize: 14, fontFamily: fonts.regular, padding: 0 },
   body: { padding: 14, paddingBottom: 24 },
   texts: { flex: 1, minWidth: 0, justifyContent: 'center' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 11, paddingVertical: 12, paddingHorizontal: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.surface },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 11, paddingVertical: 12, paddingHorizontal: 14, minHeight: 56 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   // No flex here: inside a column it stretched the line on Android and pinned
   // a name with no subtitle under it to the top of the row.
   name: { flexShrink: 1, fontSize: 14, fontFamily: fonts.semibold, color: t.text, includeFontPadding: false },
   tag: { paddingHorizontal: 6, paddingVertical: 1.5, borderRadius: 5, backgroundColor: t.surface },
-  tagTxt: { fontSize: 10, fontFamily: fonts.bold, color: t.sub, textTransform: 'uppercase', letterSpacing: 0.3 },
+  tagTxt: { fontSize: 10, fontFamily: fonts.bold, color: t.sub },
   sub: { fontSize: 11, color: t.mute, fontFamily: fonts.regular, marginTop: 2, includeFontPadding: false },
   searching: { padding: 10 },
   recentHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
