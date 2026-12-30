@@ -699,7 +699,7 @@ function abbrev(full: string): string {
   return `${parts[0][0]}. ${parts.slice(from).join(' ')}`;
 }
 const PARTICLE = /^(van|von|der|den|de|del|della|da|di|do|dos|das|du|le|la|el|al|ben|bin|ter|ten|st\.?)$/i;
-const eventName = (a: any) => abbrev(fixText(a?.displayName || a?.shortName || ''));
+const eventName = (a: any) => fixText(a?.shortName || '') || abbrev(fixText(a?.displayName || ''));
 
 // All per-player facts pulled out of keyEvents, keyed by athlete id so the
 // lineup can join against them. ESPN lists a substitution's participants as
@@ -717,7 +717,8 @@ function keyEventBuckets(keyEvents: any[], homeTeamId: string) {
     if (type === 'substitution') {
       const on = parts[0]?.athlete, off = parts[1]?.athlete;
       subs.push({
-        min: Math.round((e.clock?.value || 0) / 60),
+        // The minute as published: 3928 seconds is the 66th, which rounding made 65.
+        min: parseInt(String(e.clock?.displayValue || ''), 10) || Math.floor((e.clock?.value || 0) / 60) + 1,
         onId: athId(on), offId: athId(off),
         on: eventName(on), off: eventName(off), isHome,
       });
@@ -1110,6 +1111,13 @@ export function espnMatchView(
   const logoOf = (c: any) => c?.team?.logos?.[0]?.href || c?.team?.logo;
 
   const keyEvents: any[] = sum?.keyEvents || [];
+  // An event names a player in full only; the team sheet has the short form ESPN
+  // uses ("E. Smith Rowe"), so the events borrow it and both tabs agree.
+  const shortById = new Map<string, string>();
+  for (const side of sum?.rosters || []) for (const p of side?.roster || []) if (p?.athlete?.shortName) shortById.set(athId(p.athlete), p.athlete.shortName);
+  for (const e of sum?.keyEvents || []) for (const p of e?.participants || []) {
+    if (p?.athlete && !p.athlete.shortName) p.athlete.shortName = shortById.get(athId(p.athlete));
+  }
   const buckets = keyEventBuckets(keyEvents, homeTeamId);
   const timeline = timelineFrom(keyEvents, homeTeamId, homeColor, awayColor, homeName, awayName);
 
