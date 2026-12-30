@@ -29,17 +29,17 @@ export default function RefereeScreen() {
   const t = useTheme();
   const styles = useMemo(() => makeStyles(t), [t]);
   const [r, setR] = useState<RefereeView | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<'' | 'none' | 'down'>('');
   const [retry, setRetry] = useState(0);
   const [season, setSeason] = useState<Season | null>(null);
   const [prog, setProg] = useState<[number, number]>([0, 0]);
 
   useEffect(() => {
     let on = true;
-    setFailed(false);
+    setFailed('');
     loadReferee({ name: String(p.name || ''), matchId: p.matchId, home: p.home, away: p.away, at: Number(p.at) || 0 })
-      .then((x) => { if (!on) return; if (refereeHasInfo(x)) setR(x); else setFailed(true); })
-      .catch(() => { if (on) setFailed(true); });
+      .then((x) => { if (!on) return; if (refereeHasInfo(x)) setR(x); else setFailed('none'); })
+      .catch(() => { if (on) setFailed('down'); });
     return () => { on = false; };
   }, [p.name, p.matchId, retry]);
 
@@ -54,7 +54,7 @@ export default function RefereeScreen() {
     return () => { on = false; };
   }, [r?.id, r?.leagueId]);
 
-  if (!r) return <PageSkeleton name={p.name ? String(p.name) : undefined} failed={failed} failedTitle="No details for this referee" empty={{ icon: 'whistle-outline', sub: 'Stats appear once this referee has matches on record.' }} onRetry={() => setRetry((n) => n + 1)} />;
+  if (!r) return <PageSkeleton name={p.name ? String(p.name) : undefined} failed={!!failed} failedTitle={failed === 'down' ? 'Unable to load this referee' : 'No details for this referee'} empty={failed === 'down' ? undefined : { icon: 'whistle-outline', sub: 'Stats appear once this referee has matches on record.' }} onRetry={() => setRetry((n) => n + 1)} />;
 
   const reading = !!(r.id && r.leagueId) && !season;
   const thisSeason = !!season?.stats.length;
@@ -149,6 +149,10 @@ export default function RefereeScreen() {
             </Card>
           ) : null}
 
+          {!reading && !stats.length && !matches.length ? (
+            <Text style={styles.none}>Match stats for this referee aren't available right now.</Text>
+          ) : null}
+
           {matches.length ? (
             <Card style={styles.card}>
               <SectionLabel style={{ marginBottom: 4 }}>Matches this season</SectionLabel>
@@ -187,6 +191,7 @@ export default function RefereeScreen() {
 }
 
 const makeStyles = (t: Theme) => StyleSheet.create({
+  none: { color: t.mute, fontSize: 14, lineHeight: 20, fontFamily: fonts.regular, textAlign: 'center', paddingVertical: 40, paddingHorizontal: 24 },
   root: { flex: 1, backgroundColor: t.bg },
   idRow: { flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 12 },
   faceWrap: { width: 74, height: 74 },

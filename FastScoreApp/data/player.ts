@@ -247,7 +247,9 @@ export async function searchPlayers(term: string): Promise<PlayerHit[]> {
       }
     }
   } catch {
-    // One directory being down is not the end of the search.
+    // One directory being down is not the end of the search: Flashscore's index
+    // answers instead, and the name and club it gives open the same profile.
+    for (const h of await fsSearchPlayer(q)) take(h.display, h.team, '', h.photo, '');
   }
 
   try {
@@ -260,6 +262,10 @@ export async function searchPlayers(term: string): Promise<PlayerHit[]> {
       // listed the same man twice. What TheSportsDB is here for is the players
       // FotMob does not have at all, and those collide with nothing.
       if (names.has(normName(String(p.strPlayer || '')))) continue;
+      // "Erling Haaland" beside "Erling Braut Haaland" of the same club is one man.
+      const words = normName(String(p.strPlayer || '')).split(' ').filter(Boolean);
+      const club = normTeam(String(p.strTeam || ''));
+      if (words.length > 1 && out.some((o) => normTeam(o.club) === club && words.every((w) => normName(o.name).split(' ').includes(w)))) continue;
       take(
         String(p.strPlayer || ''),
         String(p.strTeam || ''),

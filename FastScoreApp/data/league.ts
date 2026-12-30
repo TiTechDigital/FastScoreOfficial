@@ -25,7 +25,7 @@ import { fmbTeamLogo, fmbLeagueLogo, CCODE } from './fmb';
 import { ESPN_LEAGUE_BY_SLUG, ESPN_LEAGUE_BY_ID } from './espnLeagues';
 import { wikiSeasonTable, tableLooksRight } from './wiki';
 import { teamNavForId, teamNavForName } from './team';
-import { leagueBadge } from './look';
+import { dayText, leagueBadge } from './look';
 import { fsDaySections, fsCompetition, fsSearch, fsSeasonOf, type FsPageRow, type FsStandingsGroup } from './fs';
 import type { Nav } from './nav';
 import type { TableRowVM } from './logic';
@@ -132,6 +132,8 @@ export type BracketTie = {
   /** Which club went through; '' while the tie is still open. */
   winnerId: string;
   /** Each leg, oldest first, so a tie reads the way it was played. */
+  /** How a level tie was settled: "4–2 on penalties". */
+  note?: string;
   legs: { id: string; score: string; date: string; nav: Nav }[];
   /** Crests and club links, for a bracket whose clubs have no FotMob id. */
   homeLogo?: string;
@@ -201,13 +203,6 @@ export type LeagueView = {
 const num = (v: any): number => {
   const n = Number(v);
   return isFinite(n) ? n : 0;
-};
-
-const dmy = (iso: string): string => {
-  const t = new Date(iso);
-  if (isNaN(t.getTime())) return '';
-  const mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][t.getMonth()];
-  return `${t.getDate()} ${mon} ${String(t.getFullYear()).slice(2)}`;
 };
 
 const hhmm = (iso: string): string => {
@@ -505,7 +500,7 @@ export async function searchLeagues(term: string): Promise<LeagueHit[]> {
   // "coppa italia serie d" finds nothing at all. Flashscore indexes every
   // competition it covers, so whatever FotMob does not list is added from there
   // and opens on its Flashscore page (the `fsl:` route the Home list uses).
-  const [fmbHits, fsHits] = await Promise.all([fmbLeagueSearch(q), fsSearch(q, 'tournament').catch(() => [])]);
+  const [fmbHits, fsHits] = await Promise.all([fmbLeagueSearch(q).catch(() => []), fsSearch(q, 'tournament').catch(() => [])]);
   const out: LeagueHit[] = collapseDivisions(fmbHits).map((h) => ({ ...h, country: CCODE[h.country] || h.country }));
   const known = new Set(out.map((h) => `${normTeam(h.name)}|${normTeam(h.country)}`));
   // Flashscore's search is loose ("coppa italia serie d" also answers Serie A
@@ -825,7 +820,7 @@ async function fsLeagueView(path: string): Promise<LeagueView | null> {
       homeScore: started && r.homeScore !== '–' ? String(r.homeScore) : '',
       awayScore: started && r.awayScore !== '–' ? String(r.awayScore) : '',
       label: started ? String(r.timeLabel || '') : hhmm(String(r.kickoff || '')) || String(r.timeLabel || ''),
-      live: !!r.live, played, date: dmy(String(r.kickoff || '')), at: Date.parse(String(r.kickoff || '')) || 0,
+      live: !!r.live, played, date: dayText(String(r.kickoff || '')), at: Date.parse(String(r.kickoff || '')) || 0,
       nav: r.nav as Nav,
     };
   };
@@ -901,7 +896,9 @@ function fsBracket(rows: FsPageRow[], clubNav: (name: string) => Nav): BracketRo
     rounds.set(r.round, list);
   }
   const out: BracketRound[] = [];
-  for (const [stage, list] of [...rounds.entries()].sort((a, b) => koSize(b[0]) - koSize(a[0]))) {
+  // Qualifying rounds come before the competition proper, whatever their size.
+  const order = (stage: string) => koSize(stage) + (/qualif/i.test(stage) ? 10_000 : 0);
+  for (const [stage, list] of [...rounds.entries()].sort((a, b) => order(b[0]) - order(a[0]))) {
     const ties = new Map<string, FsPageRow[]>();
     for (const r of list) {
       const key = [r.homeId || r.homeName, r.awayId || r.awayName].sort().join('|');
@@ -923,13 +920,14 @@ function fsBracket(rows: FsPageRow[], clubNav: (name: string) => Nav): BracketRo
         if ((l.homeId || l.homeName) === homeId) { h += hs; a += as; } else { h += as; a += hs; }
       }
       const last = legs[legs.length - 1];
-      let winnerId = '';
+      let winnerId = '', note = '';
       if (played === legs.length && played) {
         if (h !== a) winnerId = h > a ? homeId : awayId;
         else if (last.homeShootout && last.awayShootout) {
           const lh = Number(last.homeShootout), la = Number(last.awayShootout);
           const lastHome = (last.homeId || last.homeName) === homeId;
           winnerId = (lh > la) === lastHome ? homeId : awayId;
+          note = `${Math.max(lh, la)}–${Math.min(lh, la)} on penalties`;
         }
       }
       const logoOf = (name: string) => {
@@ -939,11 +937,11 @@ function fsBracket(rows: FsPageRow[], clubNav: (name: string) => Nav): BracketRo
       built.push({
         home: homeName, away: awayName, homeId, awayId,
         homeScore: played ? String(h) : '', awayScore: played ? String(a) : '',
-        winnerId,
+        winnerId, note,
         legs: legs.map((l) => ({
           id: String(l.eventId || ''),
           score: l.homeScore !== '–' ? `${l.homeScore}-${l.awayScore}` : '',
-          date: dmy(String(l.kickoff || '')),
+          date: dayText(String(l.kickoff || '')),
           nav: l.nav as Nav,
         })),
         homeLogo: logoOf(homeName), awayLogo: logoOf(awayName),
@@ -1499,7 +1497,7 @@ function matchOf(m: any): LeagueMatch | null {
         : hhmm(String(st.utcTime || '')),
     live: started && !finished,
     played: finished,
-    date: dmy(String(st.utcTime || '')),
+    date: dayText(String(st.utcTime || '')),
     at,
     nav: { type: 'match', id: `fmb:${m.id}` } as Nav,
   };
@@ -1608,7 +1606,7 @@ function tieOf(m: any): BracketTie | null {
       // Written from the tie's home side outwards, not the leg's, so the two
       // legs of one tie read in the same direction as the aggregate above them.
       score: String(x?.status?.scoreStr || ''),
-      date: dmy(String(x?.status?.utcTime || '')),
+      date: dayText(String(x?.status?.utcTime || '')),
       at: Date.parse(String(x?.status?.utcTime || '')) || 0,
       nav: { type: 'match', id: `fmb:${x?.matchId}` } as Nav,
     }))

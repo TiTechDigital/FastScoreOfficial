@@ -23,7 +23,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { BackButton, UnderlineTabs } from '../../components/detail';
 import { Card, SectionLabel, FormBadge, RatingChip, CountryFlag, BenchFace, go } from '../../components/ui';
 import IconButton from '../../components/IconButton';
-import { nameInNav, resultColor, shortSeason } from '../../data/look';
+import { compTitle, nameInNav, resultColor, shortSeason } from '../../data/look';
 import TeamLogo from '../../components/TeamLogo';
 import TrophyLogo from '../../components/TrophyLogo';
 import StandingsTable from '../../components/StandingsTable';
@@ -417,7 +417,7 @@ export default function TeamScreen() {
         />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={styles.mOpp} numberOfLines={1}>{f.opponent}</Text>
-          <Text style={styles.mSub} numberOfLines={1}>{[f.home ? 'Home' : 'Away', f.competition.replace(/ - League phase$/i, '')].filter(Boolean).join(' · ')}</Text>
+          <Text style={styles.mSub} numberOfLines={1}>{[f.home ? 'Home' : 'Away', compTitle(f.competition)].filter(Boolean).join(' · ')}</Text>
         </View>
         {f.score ? (
           <View style={{ alignItems: 'center' }}>

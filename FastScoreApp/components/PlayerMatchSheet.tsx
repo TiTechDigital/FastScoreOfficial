@@ -15,7 +15,6 @@ import BottomSheet from './BottomSheet';
 import Pressable from './Pressable';
 import TeamLogo from './TeamLogo';
 import { BenchFace, RatingChip } from './ui';
-import { AssistBoot } from './icons';
 import { useTheme } from '../store';
 import { fonts } from '../theme';
 import type { Theme } from '../theme/theme';
@@ -150,38 +149,33 @@ export default function PlayerMatchSheet({ player, stats, onClose, onProfile }: 
             ) : null}
           </View>
 
-          <View style={[styles.keyRow, { backgroundColor: t.surface }]}>
+          {stats?.unused ? null : <View style={styles.keyRow}>
+            {minutes != null ? (
+              <View style={styles.key}>
+                <Text style={styles.keyVal}>{`${minutes}′`}</Text>
+                <Text style={styles.keyCap}>Minutes</Text>
+              </View>
+            ) : null}
             <View style={styles.key}>
-              <MaterialCommunityIcons name="timer-outline" size={16} color={t.mute} />
-              <Text style={styles.keyVal}>{minutes != null ? `${minutes}′` : '–'}</Text>
-              <Text style={styles.keyCap}>Minutes</Text>
-            </View>
-            <View style={[styles.keyDiv, { backgroundColor: t.divider }]} />
-            <View style={styles.key}>
-              <MaterialCommunityIcons name="soccer" size={16} color={t.mute} />
               <Text style={styles.keyVal}>{goals}</Text>
               <Text style={styles.keyCap}>Goals</Text>
             </View>
-            <View style={[styles.keyDiv, { backgroundColor: t.divider }]} />
             <View style={styles.key}>
-              <AssistBoot size={17} color={t.mute} centered />
               <Text style={styles.keyVal}>{assists}</Text>
               <Text style={styles.keyCap}>Assists</Text>
             </View>
             {ownGoals > 0 ? (
               <>
-                <View style={[styles.keyDiv, { backgroundColor: t.divider }]} />
                 <View style={styles.key}>
-                  <MaterialCommunityIcons name="soccer" size={16} color={t.red} />
                   <Text style={[styles.keyVal, { color: t.red }]}>{ownGoals}</Text>
                   <Text style={styles.keyCap}>Own goal</Text>
                 </View>
               </>
             ) : null}
-          </View>
+          </View>}
 
           <ScrollView style={{ flexShrink: 1 }}>
-            {stats ? (() => {
+            {stats && !stats.brief ? (() => {
               const b = breakdown(stats);
               if (!b.plus.length && !b.minus.length) return null;
               const line = (l: Line, up: boolean, i: number) => (
@@ -200,7 +194,7 @@ export default function PlayerMatchSheet({ player, stats, onClose, onProfile }: 
                 </View>
               );
             })() : null}
-            {stats ? (
+            {stats?.groups.length ? (
               stats.groups.map((g, gi) => {
                 // The headline three are already shown above.
                 const items = gi === 0 ? g.items.filter((i) => !/^(minutes played|goals|assists)$/i.test(i.label)) : g.items;
@@ -229,7 +223,7 @@ export default function PlayerMatchSheet({ player, stats, onClose, onProfile }: 
                 );
               })
             ) : (
-              <Text style={styles.none}>Detailed stats aren't available for this match.</Text>
+              <Text style={styles.none}>{stats?.unused ? 'Didn\'t come on.' : 'Detailed stats aren\'t available for this match.'}</Text>
             )}
           </ScrollView>
 
@@ -250,11 +244,10 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   team: { color: t.sub, fontSize: 13, fontFamily: fonts.medium, flexShrink: 1 },
   shirt: { color: t.mute, fontSize: 13, fontFamily: fonts.rowMedium, fontVariant: ['tabular-nums'] },
   ratingCap: { color: t.mute, fontSize: 11, fontFamily: fonts.medium },
-  keyRow: { flexDirection: 'row', alignItems: 'center', borderRadius: 12, paddingVertical: 12, marginBottom: 6 },
-  key: { flex: 1, alignItems: 'center', gap: 3 },
-  keyDiv: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch' },
-  keyVal: { color: t.text, fontSize: 18, fontFamily: fonts.rowBold, fontVariant: ['tabular-nums'] },
-  keyCap: { color: t.mute, fontSize: 11, fontFamily: fonts.medium },
+  keyRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: t.divider },
+  key: { flex: 1, alignItems: 'center', gap: 2 },
+  keyVal: { color: t.text, fontSize: 20, fontFamily: fonts.rowBold, fontVariant: ['tabular-nums'] },
+  keyCap: { color: t.mute, fontSize: 12, fontFamily: fonts.medium },
   group: { paddingTop: 14 },
   groupTitle: { color: t.text, fontSize: 14, fontFamily: fonts.bold, letterSpacing: -0.1, marginBottom: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.surface },

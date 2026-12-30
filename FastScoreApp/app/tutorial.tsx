@@ -18,6 +18,7 @@ import TeamLogo from '../components/TeamLogo';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import Button from '../components/Button';
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Star, LiveIcon } from '../components/icons';
 import { useTheme } from '../store';
 import { fonts } from '../theme';
@@ -45,14 +46,16 @@ const Crest = ({ club, size }: { club: Club; size: number }) => (
   <TeamLogo source={{ uri: `${CREST}/${club.id}.png` }} name={club.name} color={club.c} label={club.short} size={size} fontSize={size * 0.32} />
 );
 
-type Slide = { key: string; title: string; body: string; art: (t: Theme) => React.ReactNode };
+// `on` is true while the slide is the one being looked at: its picture plays once
+// then, and stays on the finished frame.
+type Slide = { key: string; title: string; body: string; art: (t: Theme, on: boolean) => React.ReactNode };
 
 const SLIDES: Slide[] = [
   {
     key: 'welcome',
     title: 'Every goal,\nthe moment it happens',
     body: 'Scores from more than a thousand matches a day, across hundreds of competitions worldwide.',
-    art: (t) => <WelcomeArt t={t} />,
+    art: (t, on) => <WelcomeArt t={t} on={on} />,
   },
   {
     key: 'live',
@@ -64,19 +67,19 @@ const SLIDES: Slide[] = [
     key: 'match',
     title: 'Inside every match',
     body: 'Goals, cards and VAR calls as they happen, line-ups on the pitch and the stats that decided it.',
-    art: (t) => <MatchArt t={t} />,
+    art: (t, on) => <MatchArt t={t} on={on} />,
   },
   {
     key: 'follow',
     title: 'Follow your teams',
     body: 'Star a club and its matches come first in Favourites. Do it from any team page, any time.',
-    art: (t) => <FollowArt t={t} />,
+    art: (t, on) => <FollowArt t={t} on={on} />,
   },
   {
     key: 'alerts',
     title: 'Never miss a goal',
     body: 'Kick-off, goal and full-time alerts for the teams you follow, straight to your lock screen.',
-    art: (t) => <AlertArt t={t} />,
+    art: (t, on) => <AlertArt t={t} on={on} />,
   },
 ];
 
@@ -122,11 +125,13 @@ export default function Tutorial() {
         bounces={false}
         showsHorizontalScrollIndicator={false}
         scrollEventThrottle={16}
-        onScroll={Animated.event([{ nativeEvent: { contentOffset: { x } } }], { useNativeDriver: true })}
-        onMomentumScrollEnd={(e) => {
-          const p = Math.round(e.nativeEvent.contentOffset.x / width);
-          if (p !== page) setPage(p);
-        }}
+        // The page is read off the scroll itself. onMomentumScrollEnd is not sent
+        // everywhere for a scroll started by the Next button, and without it the
+        // button kept scrolling to the slide already on screen.
+        onScroll={Animated.event([{ nativeEvent: { contentOffset: { x } } }], {
+          useNativeDriver: true,
+          listener: (e: any) => setPage(Math.max(0, Math.min(SLIDES.length - 1, Math.round(e.nativeEvent.contentOffset.x / width)))),
+        })}
         style={{ flex: 1 }}
       >
         {SLIDES.map((s, i) => {
@@ -140,7 +145,7 @@ export default function Tutorial() {
           return (
             <View key={s.key} style={[styles.slide, { width }]}>
               <Animated.View style={[styles.artWrap, { opacity: fade, transform: [{ translateX: artShift }] }]}>
-                {s.art(t)}
+                {s.art(t, i === page)}
               </Animated.View>
               <Animated.View style={[styles.copy, { opacity: fade }]}>
                 <Animated.Text style={[styles.title, { transform: [{ translateX: titleShift }] }]}>{s.title}</Animated.Text>
@@ -155,12 +160,11 @@ export default function Tutorial() {
         <View style={styles.dots}>
           {SLIDES.map((s, i) => {
             const range = [(i - 1) * width, i * width, (i + 1) * width];
-            const grow = x.interpolate({ inputRange: range, outputRange: [1, 3.2, 1], extrapolate: 'clamp' });
             const on = x.interpolate({ inputRange: range, outputRange: [0.3, 1, 0.3], extrapolate: 'clamp' });
             return (
               <Animated.View
                 key={s.key}
-                style={[styles.dot, { backgroundColor: t.accent, opacity: on, transform: [{ scaleX: grow }] }]}
+                style={[styles.dot, { backgroundColor: t.text, opacity: on }]}
               />
             );
           })}
@@ -173,15 +177,13 @@ export default function Tutorial() {
 
 // Pictures
 
-function WelcomeArt({ t }: { t: Theme }) {
-  // A goal landing on a real score card, on a loop: the home score ticks 0 → 1
-  // with the ball, holds, resets. On-brand with the rest of the app rather than
-  // an abstract glow.
-  const v = useLoop(3000, false);
+function WelcomeArt({ t, on }: { t: Theme; on: boolean }) {
+  // A goal landing on a score card: the home score ticks 0 → 1 with the ball.
+  const v = usePlay(on, 2600);
   const zero = v.interpolate({ inputRange: [0, 0.25, 0.34], outputRange: [1, 1, 0], extrapolate: 'clamp' });
   const one = v.interpolate({ inputRange: [0.26, 0.4], outputRange: [0, 1], extrapolate: 'clamp' });
   const pop = v.interpolate({ inputRange: [0.26, 0.4, 0.5], outputRange: [0.4, 1.35, 1], extrapolate: 'clamp' });
-  const goal = v.interpolate({ inputRange: [0, 0.26, 0.4, 0.9, 1], outputRange: [0, 0, 1, 1, 0], extrapolate: 'clamp' });
+  const goal = v.interpolate({ inputRange: [0, 0.26, 0.4], outputRange: [0, 0, 1], extrapolate: 'clamp' });
   return (
     <View style={art.center}>
       <View style={[art.card, { backgroundColor: t.card, borderColor: t.cardBorder, paddingVertical: 18 }]}>
@@ -250,11 +252,11 @@ function LiveArt({ t }: { t: Theme }) {
   );
 }
 
-function MatchArt({ t }: { t: Theme }) {
-  // A goal line slides into the timeline on a loop; the stat bars fill to match.
-  const v = useLoop(3200, false);
-  const goalIn = v.interpolate({ inputRange: [0, 0.15, 0.85, 1], outputRange: [0, 1, 1, 0] });
-  const goalX = v.interpolate({ inputRange: [0, 0.15, 1], outputRange: [-24, 0, 0] });
+function MatchArt({ t, on }: { t: Theme; on: boolean }) {
+  // A goal line slides into the timeline and stays there.
+  const v = usePlay(on, 700);
+  const goalIn = v;
+  const goalX = v.interpolate({ inputRange: [0, 1], outputRange: [-24, 0] });
   const bars = [
     { label: 'Possession', l: 58, r: 42 },
     { label: 'Shots on target', l: 6, r: 3 },
@@ -302,16 +304,17 @@ function MatchArt({ t }: { t: Theme }) {
   );
 }
 
-function FollowArt({ t }: { t: Theme }) {
+function FollowArt({ t, on }: { t: Theme; on: boolean }) {
   const teams = [
     { club: CLUB.arsenal, on: true },
     { club: CLUB.barca, on: true },
     { club: CLUB.bayern, on: false },
     { club: CLUB.juve, on: false },
   ];
-  // The third star fills itself in, on a loop, to show what tapping does.
-  const pop = useLoop(1600);
-  const starScale = pop.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 1.25, 1] });
+  // The third star fills itself in, to show what tapping does.
+  const pop = usePlay(on, 500);
+  const starScale = pop.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 1.3, 1] });
+  const filled = pop.interpolate({ inputRange: [0, 0.4, 0.5], outputRange: [0, 0, 1], extrapolate: 'clamp' });
   return (
     <View style={art.center}>
       <View style={[art.card, { backgroundColor: t.card, borderColor: t.cardBorder }]}>
@@ -322,7 +325,12 @@ function FollowArt({ t }: { t: Theme }) {
               <Crest club={tm.club} size={34} />
               <Text style={[art.team, { flex: 1, color: t.text }]} numberOfLines={1}>{tm.club.name}</Text>
               <Animated.View style={demo ? { transform: [{ scale: starScale }] } : null}>
-                <Star size={20} color={tm.on || demo ? t.amber : t.mute} fill={tm.on || demo ? t.amber : 'none'} />
+                <Star size={20} color={tm.on ? t.amber : t.mute} fill={tm.on ? t.amber : 'none'} />
+                {demo ? (
+                  <Animated.View style={[StyleSheet.absoluteFill, { opacity: filled }]}>
+                    <Star size={20} color={t.amber} fill={t.amber} />
+                  </Animated.View>
+                ) : null}
               </Animated.View>
             </View>
           );
@@ -332,14 +340,16 @@ function FollowArt({ t }: { t: Theme }) {
   );
 }
 
-function AlertArt({ t }: { t: Theme }) {
-  // The alert drops in from above, holds, and goes again.
-  const drop = useLoop(2600, false);
-  const y = drop.interpolate({ inputRange: [0, 0.2, 0.8, 1], outputRange: [-30, 0, 0, -30] });
-  const o = drop.interpolate({ inputRange: [0, 0.2, 0.8, 1], outputRange: [0, 1, 1, 0] });
+function AlertArt({ t, on }: { t: Theme; on: boolean }) {
+  // The alert drops onto a lock screen and stays.
+  const o = usePlay(on, 450);
+  const y = o.interpolate({ inputRange: [0, 1], outputRange: [-24, 0] });
+  const today = new Date();
   return (
     <View style={art.center}>
-      <View style={[art.phone, { borderColor: t.cardBorder, backgroundColor: t.surface }]}>
+      <View style={[art.phone, { borderColor: t.divider, backgroundColor: t.surface }]}>
+        <View style={[art.island, { backgroundColor: t.bg }]} />
+        <Text style={[art.day, { color: t.sub }]}>{`${WEEKDAY[today.getDay()]} ${today.getDate()} ${MONTH[today.getMonth()]}`}</Text>
         <Text style={[art.clock, { color: t.text }]}>21:47</Text>
         <Animated.View style={[art.notif, { backgroundColor: t.card, borderColor: t.cardBorder, opacity: o, transform: [{ translateY: y }] }]}>
           {/* The scorer's photo, exactly as the real goal alert now shows it. */}
@@ -355,30 +365,28 @@ function AlertArt({ t }: { t: Theme }) {
           </View>
         </Animated.View>
       </View>
+      <LinearGradient pointerEvents="none" colors={[`${t.bg}00`, t.bg]} style={art.phoneFade} />
     </View>
   );
 }
+
+const WEEKDAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 function LiveDot({ color }: { color: string }) {
   return <View style={[art.liveDot, { backgroundColor: color }]} />;
 }
 
-/** 0→1 driven forever; `bounce` runs it back down instead of jumping to 0. */
-function useLoop(ms: number, bounce = true) {
+/** 0→1 once, the first time the slide is looked at, then held at 1. */
+function usePlay(on: boolean, ms: number) {
   const v = useRef(new Animated.Value(0)).current;
+  const played = useRef(false);
   useEffect(() => {
-    const ease = Easing.inOut(Easing.quad);
-    const anim = Animated.loop(
-      bounce
-        ? Animated.sequence([
-            Animated.timing(v, { toValue: 1, duration: ms / 2, easing: ease, useNativeDriver: true }),
-            Animated.timing(v, { toValue: 0, duration: ms / 2, easing: ease, useNativeDriver: true }),
-          ])
-        : Animated.timing(v, { toValue: 1, duration: ms, easing: Easing.linear, useNativeDriver: true })
-    );
-    anim.start();
+    if (!on || played.current) return;
+    const anim = Animated.timing(v, { toValue: 1, duration: ms, delay: 250, easing: Easing.out(Easing.quad), useNativeDriver: true });
+    anim.start(({ finished }) => { if (finished) played.current = true; });
     return () => anim.stop();
-  }, [v, ms, bounce]);
+  }, [v, ms, on]);
   return v;
 }
 
@@ -395,8 +403,8 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   title: { color: t.text, fontFamily: fonts.bold, fontSize: 28, lineHeight: 34, letterSpacing: -0.3 },
   body: { color: t.sub, fontFamily: fonts.regular, fontSize: 16, lineHeight: 23, marginTop: 12 },
   bottom: { paddingHorizontal: 28, paddingTop: 16, gap: 22 },
-  dots: { flexDirection: 'row', gap: 16, paddingLeft: 8 },
-  dot: { width: 8, height: 8, borderRadius: 2 },
+  dots: { flexDirection: 'row', gap: 8 },
+  dot: { width: 7, height: 7, borderRadius: 4 },
   cta: { alignSelf: 'stretch' },
 });
 
@@ -425,8 +433,12 @@ const art = StyleSheet.create({
   score: { fontFamily: fonts.bold, fontSize: 15 },
   crest: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   crestTxt: { color: '#fff', fontFamily: fonts.bold, fontSize: 11, letterSpacing: 0.5 },
-  phone: { width: 250, height: 250, borderRadius: 32, borderWidth: 1, alignItems: 'center', paddingTop: 34, paddingHorizontal: 12, overflow: 'hidden' },
-  clock: { fontFamily: fonts.rowRegular, fontSize: 56, letterSpacing: 1, marginBottom: 18 },
+  // The top half of a phone: it runs off the bottom of the picture.
+  phone: { width: 290, height: 290, borderTopLeftRadius: 44, borderTopRightRadius: 44, borderWidth: 6, borderBottomWidth: 0, alignItems: 'center', paddingTop: 12, paddingHorizontal: 10, overflow: 'hidden' },
+  phoneFade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 90 },
+  island: { width: 74, height: 20, borderRadius: 10, marginBottom: 22 },
+  day: { fontFamily: fonts.medium, fontSize: 13 },
+  clock: { fontFamily: fonts.rowMedium, fontSize: 60, lineHeight: 68, marginBottom: 16 },
   notif: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 16, borderWidth: 1, padding: 11 },
   notifFace: { width: 38, height: 38, borderRadius: 19, borderWidth: 1, overflow: 'hidden' },
   notifFaceImg: { width: 38, height: 38 },

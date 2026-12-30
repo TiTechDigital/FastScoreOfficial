@@ -183,7 +183,7 @@ const dmy = (iso: string): string => {
   const t = new Date(iso);
   if (isNaN(t.getTime())) return '';
   const mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][t.getMonth()];
-  return `${t.getDate()} ${mon} ${String(t.getFullYear()).slice(2)}`;
+  return `${t.getDate()} ${mon} ${t.getFullYear()}`;
 };
 
 const statPair = (pairs: any, want: string): number => {
@@ -870,7 +870,7 @@ async function espnTeamView(name: string, tier: Tier, country = ''): Promise<Tea
 
 // search
 
-export type TeamHit = { id: string; name: string; country: string; league: string; crest: string };
+export type TeamHit = { id: string; name: string; country: string; league: string; crest: string; nav?: Nav };
 
 /**
  * Clubs matching what was typed, for the search tab.
@@ -909,8 +909,14 @@ export async function searchTeams(term: string): Promise<TeamHit[]> {
     }
     if (out.length) break;
   }
-  // No answer is not "no such club": the search page says which it was.
-  if (!answered) throw new Error('search unavailable');
+  if (!answered) {
+    // FotMob is not answering: Flashscore's index, opened on its own club pages.
+    for (const h of await fsSearch(q, 'team')) {
+      if (h.name) out.push({ id: `fst:${h.path}`, name: h.name, country: h.country, league: '', crest: h.image, nav: { type: 'team', id: `fst:${h.path}` } as Nav });
+    }
+    // No answer is not "no such club": the search page says which it was.
+    if (!out.length) throw new Error('search unavailable');
+  }
   return out.slice(0, 20);
 }
 

@@ -19,6 +19,7 @@
 // The one requirement is the `x-fsign` header — without it every feed answers
 // 401. It is a static site token, so it is sent verbatim; see FSIGN below.
 
+import { roundName } from './look';
 import { kickoffText } from './status';
 import { fixText, mono, colorFor, type Sec, type EspnMatchView, type EspnPlayer, type EspnBenchPlayer, type EspnStatGroup } from './espn';
 import { flagForCountry } from './fmb';
@@ -1888,7 +1889,7 @@ function pageSections(text: string): FsPageSection[] {
     const day = isFinite(t) && t ? fsYmd(new Date(t * 1000)) : fsYmd(new Date());
     const row = fsRow(bag, day);
     const full: FsPageRow = {
-      ...row, round: fixText(bag.ER || ''), homeId: bag.PX || '', awayId: bag.PY || '',
+      ...row, round: roundName(fixText(bag.ER || ''), cur.name), homeId: bag.PX || '', awayId: bag.PY || '',
       homePath: bag.PX && bag.WU ? `/team/${bag.WU}/${bag.PX}/` : '',
       awayPath: bag.PY && bag.WV ? `/team/${bag.WV}/${bag.PY}/` : '',
     };
@@ -2503,8 +2504,23 @@ export async function fsLineupPhotos(eventIds: string[]): Promise<Map<string, st
   return out;
 }
 
+// Flashscore files a player surname first — "Saka Bukayo", "van de Ven Micky",
+// "Haaland Erling Braut" — except where people go by the name as it is written:
+// "Gabriel Jesus", "Vinicius Junior".
+const AS_WRITTEN = /^(brazil|portugal|angola|mozambique|cape verde|guinea-bissau)$/i;
+function givenFirst(name: string, url: string, country: string): string {
+  const w = name.split(' ');
+  if (w.length < 2 || AS_WRITTEN.test(country)) return name;
+  // The page address keeps one word of each: two words there and three in the
+  // name means the extra one is a second given name.
+  if (w.length === 2 || url.split('-').length === 2) return [...w.slice(1), w[0]].join(' ');
+  return [w[w.length - 1], ...w.slice(0, -1)].join(' ');
+}
+
+export type FsPlayerHit = { id: string; name: string; path: string; team: string; display: string; photo: string };
+
 /** Flashscore's player search, men's football — for a name with no id behind it. */
-export async function fsSearchPlayer(q: string): Promise<{ id: string; name: string; path: string; team: string }[]> {
+export async function fsSearchPlayer(q: string): Promise<FsPlayerHit[]> {
   try {
     const url = `${FS_SEARCH}?q=${encodeURIComponent(q)}&lang-id=1&type-ids=4&project-type-id=1&project-id=2&sport-ids=1`;
     const res = await fetch(url, { headers: WEB_HEADERS });
@@ -2514,6 +2530,8 @@ export async function fsSearchPlayer(q: string): Promise<{ id: string; name: str
       .filter((x) => x?.type?.id === 4 && x?.sport?.id === 1)
       .map((x) => ({
         id: String(x.id), name: fixText(String(x.name || '')), path: `/player/${x.url}/${x.id}/`,
+        display: givenFirst(fixText(String(x.name || '')), String(x.url || ''), String(x?.defaultCountry?.name || '')),
+        photo: fsImg(String((x?.images || []).slice(-1)[0]?.path || '')),
         team: fixText(String((x?.teams || []).find((t: any) => t?.kind === 'TEAM')?.name || x?.teams?.[0]?.name || '')),
       }));
   } catch {

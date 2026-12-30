@@ -53,20 +53,20 @@ export default function VenueScreen() {
   const t = useTheme();
   const styles = useMemo(() => makeStyles(t), [t]);
   const [v, setV] = useState<VenueView | null>(() => cachedVenue(String(name || ''), String(teamId || '')) || null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<'' | 'none' | 'down'>('');
   const [retry, setRetry] = useState(0);
   const [pastHero, setPastHero] = useState(false);
 
   useEffect(() => {
     let on = true;
-    setFailed(false);
+    setFailed('');
     loadVenue(String(name || ''), String(teamId || ''))
-      .then((x) => { if (!on) return; if (venueHasInfo(x)) setV(x); else setFailed(true); })
-      .catch(() => { if (on) setFailed(true); });
+      .then((x) => { if (!on) return; if (venueHasInfo(x)) setV(x); else setFailed('none'); })
+      .catch(() => { if (on) setFailed('down'); });
     return () => { on = false; };
   }, [name, teamId, retry]);
 
-  if (!v) return <PageSkeleton name={name ? String(name) : undefined} failed={failed} failedTitle="No details for this stadium" empty={{ icon: 'stadium-variant', sub: 'There is no information about this stadium yet.' }} onRetry={() => setRetry((n) => n + 1)} />;
+  if (!v) return <PageSkeleton name={name ? String(name) : undefined} failed={!!failed} failedTitle={failed === 'down' ? 'Unable to load this stadium' : 'No details for this stadium'} empty={failed === 'down' ? undefined : { icon: 'stadium-variant', sub: 'There is no information about this stadium yet.' }} onRetry={() => setRetry((n) => n + 1)} />;
 
   const fill = v.capacity && v.avgAttendance ? Math.min(100, Math.round((v.avgAttendance / v.capacity) * 100)) : 0;
   const facts = [

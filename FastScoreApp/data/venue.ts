@@ -49,8 +49,12 @@ const WD = 'https://www.wikidata.org/w/api.php';
 const UA = { 'Api-User-Agent': 'FastScore/1.0 (football scores app)' };
 const TEAM_LOGO = 'https://images.fotmob.com/image_resources/logo/teamlogo';
 
+// Requests that went unanswered. The helpers below turn a failure into "nothing
+// found", so the page asks this whether nothing found really means nothing there.
+let unanswered = 0;
 async function json(url: string): Promise<any> {
-  const res = await fetch(url, { headers: UA });
+  const res = await fetch(url, { headers: UA }).catch((e) => { unanswered++; throw e; });
+  if (res.status === 429 || res.status >= 500) unanswered++;
   if (!res.ok) throw new Error(`${res.status} ${url}`);
   return res.json();
 }
@@ -188,7 +192,8 @@ export async function loadVenue(name: string, teamId = ''): Promise<VenueView | 
   const key = `${asked}|${name}`;
   if (cache.has(key)) return cache.get(key)!;
 
-  let team = /^\d+$/.test(teamId) ? await fmbGet<any>(`/teams?id=${teamId}`).catch(() => null) : null;
+  const before = unanswered;
+  let team = /^\d+$/.test(teamId) ? await fmbGet<any>(`/teams?id=${teamId}`).catch(() => { unanswered++; return null; }) : null;
   // Opened from a match: the home side's ground is only this one when the names
   // agree — a final at a neutral ground, a borrowed stadium, is not theirs.
   if (team && name && !sameGround(String(team?.overview?.venue?.widget?.name || ''), name)) { team = null; teamId = ''; }
@@ -272,6 +277,8 @@ export async function loadVenue(name: string, teamId = ''): Promise<VenueView | 
     highAttendance: crowds.length ? Math.max(...crowds) : 0,
     matches,
   };
-  cache.set(key, view);
+  // Kept only when every source answered, so the next visit can fill the gaps.
+  if (unanswered === before) cache.set(key, view);
+  else if (!venueHasInfo(view)) throw new Error('venue sources unanswered');
   return view;
 }

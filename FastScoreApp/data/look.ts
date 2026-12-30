@@ -65,6 +65,7 @@ export const tableName = (name: string, short?: string): string =>
 // The ten competitions everybody knows, by FotMob's id for them. Flashscore's own
 // badge for a league is a small file on a white square, or dark purple.
 const LEAGUE_ID: [RegExp, number][] = [
+  [/^(world|international|)\|world (cup|championship)$/, 77],
   [/^england\|premier league$/, 47], [/^england\|championship$/, 48],
   [/^spain\|(la ?liga|primera divisi[oó]n)$/, 87], [/^germany\|bundesliga$/, 54],
   [/^italy\|serie a$/, 55], [/^france\|ligue 1$/, 53], [/^netherlands\|eredivisie$/, 57],
@@ -152,4 +153,30 @@ export function sideColors(
   // The clash is settled the way kits settle it: the away side changes.
   const change = dark ? WHITE_KIT : '#3A4658';
   return { home: h, away: near(h, change) ? (dark ? '#E0A23C' : '#B4690E') : change };
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** "12 Jan" for a match this season, "19 Jul 2024" for one long gone. */
+export function dayText(iso: string): string {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  const near = Math.abs(d.getTime() - Date.now()) < 300 * 86_400_000;
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}${near ? '' : ` ${d.getFullYear()}`}`;
+}
+
+/** A competition's name as people say it, without the feed's stage on the end. */
+export const compTitle = (name: string): string =>
+  name.replace(/ - (League phase|Play[ -]?Offs)$/i, '').replace(/^World Championship\b/, 'World Cup');
+
+/**
+ * A round as people say it: "1/16-finals" is the round of 32. `stage` is the
+ * part of the competition it was filed under — a qualifying stage has a "Final"
+ * and "Semi-finals" of its own, and without that word the FA Cup's last
+ * qualifying round read as the final itself.
+ */
+export function roundName(round: string, stage = ''): string {
+  const r = round.replace(/^1\/(\d+)-finals?$/i, (_, n) => `Round of ${Number(n) * 2}`);
+  if (!/ - .*(qualif|preliminary)/i.test(stage)) return r;
+  if (/^final$/i.test(r)) return 'Final qualifying round';
+  return /qualif/i.test(r) || /^\d+$/.test(r) ? r : `Qualifying ${r.charAt(0).toLowerCase()}${r.slice(1)}`;
 }

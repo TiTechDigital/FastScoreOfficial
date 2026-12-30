@@ -73,25 +73,28 @@ function statsOf(raw: any[]): RefStat[] {
     });
 }
 
-async function wiki(name: string): Promise<{ photo: string; about: string; born: number }> {
+const answer = (r: Response) => { if (!r.ok) throw new Error(String(r.status)); return r.json(); };
+
+/** `down` when Wikipedia did not answer, as opposed to not knowing the referee. */
+async function wiki(name: string): Promise<{ photo: string; about: string; born: number; down?: boolean }> {
   const none = { photo: '', about: '', born: 0 };
   try {
-    const q = await fetch(`${WIKI}/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(`${name} football referee`)}&srlimit=1&format=json&origin=*`, { headers: UA }).then((r) => r.json());
-    const title = q?.query?.search?.[0]?.title;
-    if (!title) return none;
+    // One request for the article, its first paragraph and its picture.
+    const q = await fetch(`${WIKI}/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(`${name} football referee`)}&gsrlimit=1&prop=extracts|pageimages|description&exintro=1&explaintext=1&piprop=thumbnail&pithumbsize=500&format=json&origin=*`, { headers: UA }).then(answer);
+    const s: any = Object.values(q?.query?.pages || {})[0];
+    if (!s?.title) return none;
     // Only a page about this person: the surname in the title, "referee" in the description.
     const surname = name.trim().split(/\s+/).pop()!.toLowerCase();
-    if (!String(title).toLowerCase().includes(surname)) return none;
-    const s = await fetch(`${WIKI}/api/rest_v1/page/summary/${encodeURIComponent(String(title).replace(/ /g, '_'))}`, { headers: UA }).then((r) => r.json());
-    if (!/referee|official/i.test(`${s?.description || ''} ${s?.extract || ''}`)) return none;
+    if (!String(s.title).toLowerCase().includes(surname)) return none;
+    if (!/referee|official/i.test(`${s.description || ''} ${s.extract || ''}`)) return none;
     const born = Number(/\(born[^)]*?(\d{4})\)/.exec(String(s?.extract || ''))?.[1]) || Number(/\b(19[4-9]\d|20[0-1]\d)\b/.exec(String(s?.extract || '').slice(0, 160))?.[1]) || 0;
     return {
-      photo: s?.thumbnail?.source ? String(s.thumbnail.source).replace(/\/\d+px-([^/]+)$/, '/500px-$1') : '',
+      photo: s?.thumbnail?.source ? String(s.thumbnail.source) : '',
       about: String(s?.description || ''),
       born,
     };
   } catch {
-    return none;
+    return { ...none, down: true };
   }
 }
 
@@ -237,7 +240,8 @@ export async function loadReferee(opts: { name: string; matchId?: string; home?:
   if (!matchId && opts.home && opts.away && opts.at) {
     matchId = String((await findMatch(opts.home, opts.away, new Date(opts.at)).catch(() => null)) || '');
   }
-  const d = matchId ? await fmbGet<any>(`/matchDetails?matchId=${matchId}`, 60 * 60_000).catch(() => null) : null;
+  let down = false;
+  const d = matchId ? await fmbGet<any>(`/matchDetails?matchId=${matchId}`, 60 * 60_000).catch(() => { down = true; return null; }) : null;
   const r = d?.content?.matchFacts?.infoBox?.Referee || null;
   const name = fixText(String(r?.text || opts.name || ''));
   if (!name) return null;
@@ -261,7 +265,8 @@ export async function loadReferee(opts: { name: string; matchId?: string; home?:
     thisSeason: false,
     matches: [],
   };
-  cache.set(key, view);
+  if (!down && !w.down) cache.set(key, view);
+  else if (!refereeHasInfo(view)) throw new Error('referee sources unanswered');
   return view;
 }
 

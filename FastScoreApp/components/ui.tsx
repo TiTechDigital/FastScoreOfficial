@@ -83,13 +83,17 @@ export function BenchFace({ photo, photoAlt, flag, crest, color, size = 26 }: { 
   // nothing about anybody. The corner badge is then dropped, since the same flag
   // is already filling the circle.
   const badge = crest || flag;
-  const soloFlag = !show && !!badge;
+  // On a page's own header the circle is the person, so a big one keeps the
+  // silhouette and the flag stays a corner badge: a 58pt flag in its place read
+  // as a picture of a flag, not of a player.
+  const big = size >= 48;
+  const soloFlag = !show && !!badge && !big;
   // A flag is a rectangle, a crest is square — giving the crest a flag's 7:10 box
   // squashes every badge on an international sheet.
   // The corner badge. A crest is square; a country flag is a proper rectangle so
   // the whole flag is visible and the country is actually recognisable — a round
   // puck cropped it to an unreadable disc. Bigger than before, too.
-  const fw = Math.round(size * 0.74), fh = crest ? fw : Math.round(fw * 0.66);
+  const fw = Math.round(size * (big ? 0.38 : 0.74)), fh = crest ? fw : Math.round(fw * 0.66);
   return (
     <View style={{ width: size, height: size }}>
       <View style={{
@@ -97,7 +101,7 @@ export function BenchFace({ photo, photoAlt, flag, crest, color, size = 26 }: { 
         // A headshot sits on a neutral backing with a thin ring in the team
         // colour, the way the big apps frame a face; the club colour behind a
         // transparent cut-out read as a coloured blob round every head.
-        backgroundColor: show ? '#E8ECF2' : color, opacity: show || soloFlag ? 1 : 0.45,
+        backgroundColor: show ? '#E8ECF2' : big ? '#33435C' : color, opacity: show || soloFlag || big ? 1 : 0.45,
         ...(show ? { borderWidth: Math.max(1, size / 18), borderColor: color } : null),
       }}>
         {show ? (
@@ -118,7 +122,7 @@ export function BenchFace({ photo, photoAlt, flag, crest, color, size = 26 }: { 
             contentFit="cover"
           />
         ) : (
-          <MaterialCommunityIcons name="account" size={Math.round(size * 0.78)} color="#fff" style={{ position: 'absolute', bottom: -Math.round(size * 0.1), alignSelf: 'center' }} />
+          <MaterialCommunityIcons name="account" size={Math.round(size * 0.78)} color={big ? 'rgba(255,255,255,0.65)' : '#fff'} style={{ position: 'absolute', bottom: -Math.round(size * 0.1), alignSelf: 'center' }} />
         )}
       </View>
       {badge && !soloFlag && !crest ? (
@@ -126,7 +130,7 @@ export function BenchFace({ photo, photoAlt, flag, crest, color, size = 26 }: { 
           uri={badge}
           width={fw}
           height={fh}
-          style={{ position: 'absolute', bottom: -2, right: -4, borderRadius: 2, borderWidth: 1, borderColor: '#fff' }}
+          style={{ position: 'absolute', bottom: big ? 2 : -2, right: big ? 0 : -4, borderRadius: 2, borderWidth: 1, borderColor: '#fff' }}
         />
       ) : badge && !soloFlag ? (
         <Image

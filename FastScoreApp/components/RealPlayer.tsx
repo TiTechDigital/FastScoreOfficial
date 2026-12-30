@@ -21,7 +21,7 @@ import { Card, SectionLabel, RatingChip, Flag, go } from './ui';
 import { AssistBoot } from './icons';
 import { teamNavForId, teamNavForName } from '../data/team';
 import { rowTier } from '../data/tier';
-import { resultColor, shortSeason } from '../data/look';
+import { compTitle, resultColor, shortSeason } from '../data/look';
 import TeamLogo from './TeamLogo';
 import TrophyLogo from './TrophyLogo';
 import SeasonStats from './SeasonStats';
@@ -357,7 +357,7 @@ export default function RealPlayer({ view: p }: { view: PlayerView }) {
             </View>
             {p.recent.map((r, i, shownRows) => {
               const [day, mon] = String(r.date || '').split(' ');
-              const sub = [r.home ? 'Home' : 'Away', r.benched ? '' : r.minutes.replace("'", '′'), r.league.replace(/ - League phase$/i, '')].filter(Boolean).join(' · ');
+              const sub = [r.home ? 'Home' : 'Away', r.benched ? '' : r.minutes.replace("'", '′'), compTitle(r.league)].filter(Boolean).join(' · ');
               return (
                 <Pressable
                   key={r.id || i}
@@ -397,7 +397,7 @@ export default function RealPlayer({ view: p }: { view: PlayerView }) {
                       {r.yellow ? <View style={[styles.pipCard, { backgroundColor: '#D9A400' }]} /> : null}
                       {r.red ? <View style={[styles.pipCard, { backgroundColor: '#E0393E' }]} /> : null}
                     </View>
-                    <Text style={styles.mSub} numberOfLines={1}>{sub}</Text>
+                    <Text style={styles.mSub} numberOfLines={2}>{sub}</Text>
                   </View>
                   {r.us != null && r.them != null ? (
                     <View style={[styles.mScore, { backgroundColor: r.result ? resultColor(r.result, t.mute) : t.surface }]}>

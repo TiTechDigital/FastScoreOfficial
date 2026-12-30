@@ -28,7 +28,7 @@ import { loadLeague, cachedLeague, divisionOfNav, type LeagueView, type LeagueMa
 import { liveTableFor, type LiveTable } from '../../data/table';
 import { fsStandingsFor, withFsZones, type FsStandingsGroup } from '../../data/fs';
 import { tableZoneColors, zoneNames } from '../../data/zones';
-import { nameInNav, shortSeason } from '../../data/look';
+import { compTitle, nameInNav, shortSeason } from '../../data/look';
 import { fmbTeamLogo } from '../../data/fmb';
 import { teamNavForId, teamNavForName } from '../../data/team';
 import { leagueTier } from '../../data/tier';
@@ -63,6 +63,7 @@ export default function CompetitionScreen() {
   const [view, setView] = useState<LeagueView | null>(() => cachedLeague(navId) || null);
   const [looking, setLooking] = useState(!cachedLeague(navId));
   const [failed, setFailed] = useState('');
+  const [retry, setRetry] = useState(0);
 
   // Every season this competition has, kept across a season change: the payload
   // for 2015/16 lists them too, but holding the list steady means the picker
@@ -91,7 +92,7 @@ export default function CompetitionScreen() {
         setFailed(String(e?.message || e || 'lookup failed'));
       });
     return () => { on = false; };
-  }, [navId, season]);
+  }, [navId, season, retry]);
 
   // The table as it stands right now, not as it was published.
   //
@@ -224,7 +225,7 @@ export default function CompetitionScreen() {
       // A competition played in groups has no single table; it has eight of
       // them, and they belong under the same tab.
       ...(shown.table.length || shown.groups.length ? [{ id: 'table', label: shown.groups.length ? 'Groups' : 'Table' }] : []),
-      ...(shown.bracket.length || shown.bracketFormat?.length ? [{ id: 'knockout', label: 'Play-offs' }] : []),
+      ...(shown.bracket.length || shown.bracketFormat?.length ? [{ id: 'knockout', label: shown.table.length || shown.groups.length ? 'Play-offs' : 'Knockout' }] : []),
       ...(shown.fixtures.length ? [{ id: 'fixtures', label: 'Fixtures' }] : []),
       ...(shown.results.length ? [{ id: 'results', label: 'Results' }] : []),
       ...(shown.leaders.length ? [{ id: 'stats', label: 'Stats' }] : []),
@@ -255,7 +256,7 @@ export default function CompetitionScreen() {
   };
 
   if (!view) {
-    return <PageSkeleton name={nameInNav(navId)} failed={!looking} failedTitle="Unable to load this competition" />;
+    return <PageSkeleton name={nameInNav(navId)} failed={!looking} failedTitle="Unable to load this competition" onRetry={() => setRetry((n) => n + 1)} />;
   }
 
   // `shown` is null only when `view` is, and that is handled above. Aliased so
@@ -270,8 +271,8 @@ export default function CompetitionScreen() {
       <View style={styles.idRow}>
         <CompCrest size={54} radius={12} color={view.color} label={view.mono} logo={view.logo} fontSize={14} onDark />
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={styles.name} numberOfLines={2}>{view.name.replace(/ - League phase$/i, '')}</Text>
-          <View style={styles.subRow}>{view.country ? <CountryFlag country={view.country} width={15} /> : null}<Text style={[styles.sub, { marginTop: 0 }]} numberOfLines={1}>{view.country}</Text></View>
+          <Text style={styles.name} numberOfLines={2}>{compTitle(view.name)}</Text>
+          <View style={styles.subRow}>{view.country ? <CountryFlag country={view.country} width={15} /> : null}<Text style={[styles.sub, { marginTop: 0 }]} numberOfLines={1}>{[view.country, seasons.length > 1 ? '' : shortSeason(view.season)].filter(Boolean).join(' · ')}</Text></View>
         </View>
       </View>
 
@@ -286,7 +287,7 @@ export default function CompetitionScreen() {
           played in divisions gets the same control for those, because it is four
           competitions sharing a name and only one of them can be read at a
           time. */}
-      {divisions.length > 1 || seasons.length > 1 || view.season ? (
+      {divisions.length > 1 || seasons.length > 1 ? (
         <View style={styles.headBtns}>
           {divisions.length > 1 ? (
             <Pressable style={styles.seasonBtn} onPress={() => setPickingDiv(true)}>
@@ -299,10 +300,6 @@ export default function CompetitionScreen() {
               <Text style={styles.seasonBtnTxt}>{shortSeason(view.season)}</Text>
               <MaterialCommunityIcons name="chevron-down" size={15} color="#fff" />
             </Pressable>
-          ) : view.season ? (
-            <View style={styles.seasonFlat}>
-              <Text style={styles.seasonBtnTxt}>{shortSeason(view.season)}</Text>
-            </View>
           ) : null}
         </View>
       ) : null}
@@ -695,7 +692,7 @@ export default function CompetitionScreen() {
   // than a season the picker refuses to open.
   const summary = view.champion ? (
     <Card style={styles.card}>
-      <SectionLabel style={{ marginBottom: 12 }}>{`${view.season} champions`}</SectionLabel>
+      <SectionLabel style={{ marginBottom: 12 }}>{`${shortSeason(view.season)} champions`}</SectionLabel>
       <Pressable
         style={styles.championRow}
         onPress={() => go(view.champion!.winnerId ? teamNavForId(view.champion!.winnerId) : teamNavForName(view.champion!.winner, leagueTier(view.name)))}
@@ -818,9 +815,6 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   // Their own row under the name, left aligned with the crest above them, and
   // wrapping rather than squeezing if a division name runs long.
   headBtns: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 12 },
-  // A season with nothing to choose between still reads as a chip, so the row
-  // does not change shape between competitions.
-  seasonFlat: { backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 8, paddingHorizontal: 9, paddingVertical: 6 },
   seasonBtn: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: 'rgba(255,255,255,0.14)', borderRadius: 8, paddingHorizontal: 9, paddingVertical: 6 },
   seasonBtnTxt: { color: '#fff', fontSize: 13, fontFamily: fonts.semibold },
   sheetTitle: { fontSize: 14, letterSpacing: -0.1, fontFamily: fonts.bold, color: t.text, marginBottom: 8 },

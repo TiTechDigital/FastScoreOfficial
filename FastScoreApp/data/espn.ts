@@ -16,6 +16,7 @@ import type { Nav } from './nav';
 import { formatMinuteLabel, type TimelineRow, type TableRowVM } from './logic';
 import { ESPN_LEAGUE_BY_ID, ESPN_LEAGUE_BY_SLUG, leagueIdFromUid, type EspnLeagueMeta } from './espnLeagues';
 import { ratingScale } from './rating';
+import type { FmbMatchPlayer, FmbStatItem } from './fmb';
 
 // Through the proxy for the shared edge/KV cache (data/config.ts).
 export const ESPN_SITE = ESPN_SITE_BASE;
@@ -457,6 +458,8 @@ export type EspnCommentary = {
 };
 
 export type EspnMatchView = {
+  /** Each player's numbers for this match, where the feed files them. */
+  playerStats?: FmbMatchPlayer[];
   league: string; leagueName: string; leagueCountry: string; round: string;
   live: boolean; statusLabel: string; state: string; progress: number; minute: number | null;
   /**
@@ -982,6 +985,38 @@ function lineupFrom(
   return { formation, xi, bench };
 }
 
+// Every player's own numbers, off the same team sheet — for the player pop-up
+// when FotMob has no sheet for the match. ESPN files a dozen per player; the ones
+// it leaves at zero for everybody (shotsFaced) are not used.
+function playerStatsFrom(side: any, isHome: boolean, buckets: ReturnType<typeof keyEventBuckets>, now: number): FmbMatchPlayer[] {
+  return (side?.roster || []).map((r: any): FmbMatchPlayer => {
+    const id = athId(r.athlete);
+    const st = new Map<string, number>((r.stats || []).map((x: any) => [String(x.name), Number(x.value) || 0]));
+    const played = !!r.starter || !!r.subbedIn;
+    const at = (key: 'onId' | 'offId') => buckets.subs.find((x) => x[key] === id)?.min;
+    const from = r.starter ? 0 : at('onId');
+    const to = r.subbedOut ? at('offId') : st.get('redCards') ? undefined : now;
+    const minutes = played && from != null && to != null && to >= from ? Math.max(1, to - from) : null;
+    const isGK = /^g/i.test(String(r.position?.abbreviation || ''));
+    const item = (label: string, value: number | null | undefined): FmbStatItem | null => (value == null ? null : { label, value, kind: 'integer' });
+    const some = (label: string, key: string) => (st.get(key) ? item(label, st.get(key)) : null);
+    const group = (title: string, items: (FmbStatItem | null)[]) => ({ title, items: items.filter((x): x is FmbStatItem => !!x) });
+    return {
+      id: `espn:${id}`, name: fullName(r.athlete), isHome, shirt: String(r.jersey || ''), isGK, rating: null, brief: true,
+      unused: !played,
+      groups: !played || !st.size ? [] : [
+        group('Top stats', [
+          item('Minutes played', minutes), item('Goals', st.get('totalGoals')), item('Assists', st.get('goalAssists')),
+          some('Own goal', 'ownGoals'),
+          ...(isGK ? [item('Saves', st.get('saves')), item('Goals conceded', st.get('goalsConceded'))] : []),
+        ]),
+        ...(isGK ? [] : [group('Attack', [item('Shots', st.get('totalShots')), item('Shots on target', st.get('shotsOnTarget')), item('Offsides', st.get('offsides'))])]),
+        group('Discipline', [item('Fouls committed', st.get('foulsCommitted')), item('Was fouled', st.get('foulsSuffered')), some('Yellow cards', 'yellowCards'), some('Red cards', 'redCards')]),
+      ].filter((g) => g.items.length),
+    };
+  });
+}
+
 // Standings entries carry no team colour, so the club crest palette has to come
 // from /teams (cached for a day — it never really changes).
 export async function espnTeamColors(league: string): Promise<Record<string, string>> {
@@ -1097,6 +1132,10 @@ export function espnMatchView(
   const al = awaySide ? lineupFrom(awaySide, false, buckets, awayName, nations) : null;
 
   const st = statsFrom(sum?.boxscore);
+  const played = s.live ? Math.round((comp?.status?.clock || 0) / 60) : Number(comp?.status?.period) >= 3 ? 120 : 90;
+  const playerStats = s.state === 'pre' ? [] : [
+    ...playerStatsFrom(homeSide, true, buckets, played), ...playerStatsFrom(awaySide, false, buckets, played),
+  ];
 
   const minute = s.live ? Math.round((comp?.status?.clock || 0) / 60) : null;
   const progress = s.state === 'post' ? 100 : s.state === 'pre' ? 0 : Math.min(100, Math.round(((minute || 0) / 90) * 100));
@@ -1160,7 +1199,7 @@ export function espnMatchView(
   return {
     league, leagueName: meta?.name || league, leagueCountry: meta?.country || '',
     round: fixText(sum?.header?.season?.name || comp.notes?.[0]?.headline || ''),
-    live: s.live, statusLabel: s.label, state: s.state, progress, minute,
+    live: s.live, statusLabel: s.label, state: s.state, progress, minute, playerStats,
     kickoff: comp.date || '',
     home: { name: homeName, short: homeC?.team?.abbreviation || mono(homeName), color: homeColor, logo: logoOf(homeC), score: String(homeC?.score ?? '0'), form: homeC?.form, white: playsInWhite(homeC?.team) },
     away: { name: awayName, short: awayC?.team?.abbreviation || mono(awayName), color: awayColor, logo: logoOf(awayC), score: String(awayC?.score ?? '0'), form: awayC?.form, white: playsInWhite(awayC?.team) },

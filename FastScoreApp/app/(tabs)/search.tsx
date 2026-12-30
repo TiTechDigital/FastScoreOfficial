@@ -178,17 +178,17 @@ export default function Search() {
                     <Pressable
                       key={c.id}
                       style={styles.row}
-                      onPress={() => open({ key: `t:${c.id}`, kind: 'team', name: displayTeamName(c.name, rowTier(c.name, c.league)), sub: [c.league, c.country].filter(Boolean).join(' · '), img: c.crest, color: colorFor(c.name), nav: teamNavForId(c.id) })}
+                      onPress={() => open({ key: `t:${c.id}`, kind: 'team', name: displayTeamName(c.name, rowTier(c.name, c.league)), sub: [c.league, c.country].filter(Boolean).join(' · '), img: c.crest, color: colorFor(c.name), nav: c.nav || teamNavForId(c.id) })}
                     >
                       <TeamLogo source={{ uri: c.crest }} name={c.name} color={colorFor(c.name)} label={mono(c.name)} size={28} fontSize={9} />
                       <View style={styles.texts}>
                         <View style={styles.nameRow}>
-                          <Text style={styles.name} numberOfLines={1}>{displayTeamName(c.name, rowTier(c.name, c.league))}</Text>
+                          <Text style={styles.name} numberOfLines={1}>{displayTeamName(c.name, rowTier(c.name, c.league)).replace(/ \(?W\)?$/, '')}</Text>
                           {/* The directory names a club's women's and youth
                               sides the same as its first team and leaves the
                               competition to say which is which (data/tier.ts),
                               so the row says it outright. */}
-                          {rowTier(c.name, c.league) !== 'senior' ? (
+                          {rowTier(c.name, c.league) !== 'senior' && !c.name.endsWith(tierLabel(rowTier(c.name, c.league), c.name)) ? (
                             <View style={styles.tag}>
                               <Text style={styles.tagTxt}>{tierLabel(rowTier(c.name, c.league), c.name)}</Text>
                             </View>

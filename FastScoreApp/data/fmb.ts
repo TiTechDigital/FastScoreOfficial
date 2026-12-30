@@ -140,6 +140,10 @@ export type FmbMatchPlayer = {
   id: string; name: string; isHome: boolean; shirt: string; isGK: boolean;
   rating: number | null;
   groups: { title: string; items: FmbStatItem[] }[];
+  /** ESPN's short list rather than FotMob's full sheet: too thin to explain a rating. */
+  brief?: boolean;
+  /** Named in the squad and never came on. */
+  unused?: boolean;
 };
 
 export type FmbGoalShot = {

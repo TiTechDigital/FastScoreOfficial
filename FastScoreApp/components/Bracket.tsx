@@ -68,19 +68,20 @@ export default function Bracket({ rounds, focus }: { rounds: BracketRound[]; foc
         <View style={styles.dots}>
           {rounds.map((r, i) => (
             <Pressable key={`${r.stage}-${i}`} onPress={() => setAt(i)} hitSlop={6}>
-              <View style={[styles.dot, i === index && { backgroundColor: t.accent, width: 16 }]} />
+              <View style={[styles.dot, i === index && { backgroundColor: t.text, opacity: 1 }]} />
             </Pressable>
           ))}
         </View>
       ) : null}
 
-      <View style={{ gap: 8 }}>
+      <View>
         {round.ties.map((tie, i) => (
           <Tie
             key={`${tie.home}-${tie.away}-${i}`}
             tie={tie}
             onForward={canNext ? () => setAt(index + 1) : undefined}
             final={!canNext && round.ties.length === 1}
+            first={i === 0}
           />
         ))}
       </View>
@@ -88,7 +89,7 @@ export default function Bracket({ rounds, focus }: { rounds: BracketRound[]; foc
   );
 }
 
-function Tie({ tie, onForward, final }: { tie: BracketTie; onForward?: () => void; final: boolean }) {
+function Tie({ tie, onForward, final, first }: { tie: BracketTie; onForward?: () => void; final: boolean; first: boolean }) {
   const t = useTheme();
   const styles = useMemo(() => makeStyles(t), [t]);
   const decided = !!tie.winnerId;
@@ -113,17 +114,20 @@ function Tie({ tie, onForward, final }: { tie: BracketTie; onForward?: () => voi
             fontSize={8}
           />
         </Pressable>
-        <Text style={[styles.name, through && styles.through, !decided && styles.pending]} numberOfLines={1}>
+        <Text style={[styles.name, through && styles.through, decided && !through && styles.out]} numberOfLines={1}>
           {name}
         </Text>
-        {through ? <MaterialCommunityIcons name="menu-right" size={16} color={t.green} /> : null}
-        <Text style={[styles.score, through && styles.through]}>{score || '–'}</Text>
+        {through && final ? <MaterialCommunityIcons name="trophy" size={15} color={t.amber} /> : null}
+        {through && !final ? <MaterialCommunityIcons name="menu-right" size={16} color={t.green} /> : null}
+        {/* No score yet means no score: a column of dashes said nothing the date
+            under the names does not. */}
+        {score ? <Text style={[styles.score, decided && !through && styles.out]}>{score}</Text> : null}
       </View>
     );
   };
 
   return (
-    <View style={[styles.tie, final && styles.finalTie]}>
+    <View style={[styles.tie, !first && styles.divided]}>
       <Pressable
         style={{ flex: 1, gap: 6 }}
         // The decisive leg — the second, where a tie has two.
@@ -137,17 +141,18 @@ function Tie({ tie, onForward, final }: { tie: BracketTie; onForward?: () => voi
           <View style={styles.legs}>
             {tie.legs.map((leg, i) => (
               <Pressable key={leg.id} onPress={() => go(leg.nav)} hitSlop={4}>
-                <Text style={styles.legTxt}>{`Leg ${i + 1}  ${leg.score}  ·  ${leg.date}`}</Text>
+                <Text style={styles.legTxt}>{[`Leg ${i + 1}`, leg.score.replace(/\s*-\s*/, '–'), leg.date].filter(Boolean).join(' · ')}</Text>
               </Pressable>
             ))}
+            {tie.note ? <Text style={styles.legTxt}>{tie.note}</Text> : null}
           </View>
         ) : tie.legs[0]?.date ? (
-          <Text style={styles.legTxt}>{tie.legs[0].date}</Text>
+          <Text style={styles.legTxt}>{[tie.legs[0].date, tie.note].filter(Boolean).join(' · ')}</Text>
         ) : null}
       </Pressable>
 
       {onForward ? (
-        <Pressable onPress={onForward} hitSlop={8} style={styles.forward}>
+        <Pressable onPress={onForward} hitSlop={8} style={styles.forward} accessibilityRole="button" accessibilityLabel="Next round">
           <MaterialCommunityIcons name="chevron-right" size={20} color={t.mute} />
         </Pressable>
       ) : null}
@@ -160,31 +165,22 @@ const makeStyles = (t: Theme) => StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: t.surface,
-    borderRadius: 10,
-    paddingHorizontal: 6,
-    paddingVertical: 7,
   },
   arrow: { width: 30, alignItems: 'center' },
-  stage: { textAlign: 'center', fontSize: 14, fontFamily: fonts.semibold, color: t.text },
+  stage: { textAlign: 'center', fontSize: 15, fontFamily: fonts.semibold, color: t.text },
   count: { textAlign: 'center', fontSize: 11, fontFamily: fonts.regular, color: t.mute, marginTop: 1 },
   dots: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 5 },
-  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: t.surface },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: t.mute, opacity: 0.4 },
   tie: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: t.card,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: t.cardBorder,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 12,
   },
-  finalTie: { borderColor: '#C8901A', borderWidth: 1.2 },
+  divided: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: t.divider },
   side: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   name: { flex: 1, fontSize: 14, fontFamily: fonts.medium, color: t.text },
   through: { fontFamily: fonts.bold },
-  pending: { color: t.mute },
+  out: { color: t.mute },
   score: {
     fontFamily: fonts.rowBold,
     fontSize: 16,
@@ -194,6 +190,6 @@ const makeStyles = (t: Theme) => StyleSheet.create({
     textAlign: 'right',
   },
   legs: { flexDirection: 'row', flexWrap: 'wrap', gap: 14, marginTop: 2 },
-  legTxt: { fontSize: 11, fontFamily: fonts.regular, color: t.mute },
+  legTxt: { fontSize: 12, fontFamily: fonts.regular, color: t.mute },
   forward: { paddingLeft: 6 },
 });

@@ -1761,7 +1761,8 @@ export default function EspnMatch({ id }: { id: string }) {
   // shirt number on his side, then by name.
   const sheetStats = (() => {
     if (!pSheet) return null;
-    const list = (faces?.matchPlayers || []).filter((x) => x.isHome === pSheet.isHome);
+    const full = faces?.matchPlayers?.length ? faces.matchPlayers : v.playerStats || [];
+    const list = full.filter((x) => x.isHome === pSheet.isHome);
     const pid = String((pSheet.nav as any)?.pid || '');
     const num = String(pSheet.player.num ?? '');
     return list.find((x) => pid && x.id === pid)
