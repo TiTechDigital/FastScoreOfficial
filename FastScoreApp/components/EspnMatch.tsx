@@ -2382,7 +2382,7 @@ export default function EspnMatch({ id }: { id: string }) {
                                 onPress={() => openPlayer(b.nav || playerNav(b.name, isHome, b), isHome, b)}
                               >
                                 <Text style={[styles.lineupNum, end]}>{b.num}</Text>
-                                <BenchFace photo={b.photo} photoAlt={b.photoAlt} flag={b.flag} crest={b.clubCrest} color={team.color} size={24} />
+                                <BenchFace photo={b.photo} photoAlt={b.photoAlt} flag={b.flag} crest={b.clubCrest} color={isHome ? tint.home : tint.away} size={24} />
                                 {/* The minute under the name, as the starters have
                                     it: beside it, it cut the name short. */}
                                 <View style={[styles.lineupNameCol, !isHome && { alignItems: 'flex-end' }]}>
