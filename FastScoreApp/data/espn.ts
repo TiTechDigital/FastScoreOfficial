@@ -427,6 +427,8 @@ export type EspnPlayer = {
   photo?: string; photoAlt?: string; flag?: string; country?: string;
 };
 export type EspnBenchPlayer = {
+  /** The unabbreviated name, for looking him up elsewhere. */
+  full?: string;
   id: string; num: string; name: string; subOn: boolean; subMin: number | null;
   /** The provider's own player id ("fs:/player/.../"), when it publishes one. */
   pid?: string;
@@ -977,6 +979,7 @@ function lineupFrom(
       id,
       num: String(r.jersey || ''),
       name: shortName(r.athlete),
+      full: fullName(r.athlete),
       subOn: !!r.subbedIn,
       subMin: subMinOf(id, 'on'),
       flag: nat?.flag, country: nat?.country, photoAlt: headshotOf(r.athlete),

@@ -926,6 +926,21 @@ const views = new Map<string, TeamView>();
 
 export const cachedTeam = (navId: string): TeamView | undefined => views.get(navId);
 
+/**
+ * The squad of a club whose own record came without one — any club at all while
+ * FotMob is not answering, since ESPN's club record has none. Flashscore's, with
+ * its faces. The same name, country and side (men's, women's, youth) or nothing.
+ */
+export async function fsSquadFor(name: string, country: string, league = ''): Promise<SquadGroup[]> {
+  const tier = rowTier(name, league);
+  const same = (await fsSearch(name, 'team'))
+    .filter((h) => rowTier(h.name, '') === tier && (!country || !h.country || h.country.toLowerCase() === country.toLowerCase()))
+    .map((h) => ({ h, score: matchScore(h.name, name) }))
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score)[0];
+  return same ? (await fsTeamView(same.h.path))?.squad || [] : [];
+}
+
 /** The club behind a nav id, or null when no directory carries it. */
 /**
  * A club below everything FotMob and ESPN index — Switzerland's 1. Liga, Italy's

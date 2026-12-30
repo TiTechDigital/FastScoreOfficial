@@ -27,7 +27,7 @@ import { compTitle, nameInNav, resultColor, shortSeason } from '../../data/look'
 import TeamLogo from '../../components/TeamLogo';
 import TrophyLogo from '../../components/TrophyLogo';
 import StandingsTable from '../../components/StandingsTable';
-import { loadTeam, cachedTeam, teamHistory, grouped, type TeamView, type TeamFixture, type SquadGroup } from '../../data/team';
+import { loadTeam, cachedTeam, fsSquadFor, teamHistory, grouped, type TeamView, type TeamFixture, type SquadGroup } from '../../data/team';
 import { isFollowed, toggleFollow, subscribeFollows, upgradeFollow } from '../../data/follows';
 import { rowTier, tierLabel } from '../../data/tier';
 import { leagueNavForId, leagueNavForName, leagueIdForName, loadLeague } from '../../data/league';
@@ -187,7 +187,14 @@ export default function TeamScreen() {
     setWikiPlayers([]);
     if (!view || view.squad.length || !view.name) return;
     let on = true;
-    void wikiSquad(view.name, view.country)
+    // Flashscore's first: this season's players, with their faces. Wikipedia's
+    // for a club it does not have either.
+    void (view.source === 'fs' ? Promise.resolve([]) : fsSquadFor(view.name, view.country, view.leagueName).catch(() => []))
+      .then((own) => {
+        if (!own.length) return on ? wikiSquad(view.name, view.country) : null;
+        if (on) setWikiPlayers(own);
+        return null;
+      })
       .then(async (groups) => {
         if (!on || !groups) return;
         // Faces and profiles from Flashscore, matched on the full name and the club.

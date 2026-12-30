@@ -41,7 +41,7 @@ import { publish as publishScore, seed as seedScoreBoard, scoreOf, subscribe as 
 import { watchScores, type LiveScore } from '../data/livescores';
 import { bzzSupplement, bzzTable, bzzAddedTime, formBadges, formFor, matchScore, type BzzSupplement, type AddedTime } from '../data/bzz';
 import { fmbSupplement, fmbMomentum, fmbFind, fmbTable, fmbH2H, fmbTeamLogo, type H2HView, fmbTableForFixture, fmbTableByName, lastKey as surnameKey, asPitch, asBench, ratingColor, type FmbSupplement, type FmbGoalShot } from '../data/fmb';
-import { fsLineups, fsH2H, isSmallFace, type FsLineups, type FsH2H, type FsH2HMatch } from '../data/fs';
+import { fsLineups, fsH2H, fsPlayersByName, isSmallFace, type FsLineups, type FsH2H, type FsH2HMatch } from '../data/fs';
 import H2H from './H2H';
 import { momentumFromCommentary, type MomentumSeries } from '../data/momentum';
 import { liveMatchesFor, projectLive } from '../data/table';
@@ -131,6 +131,9 @@ const FACE = 24;
 // No country flag here on purpose: the substitutions card already carries the
 // green-up / red-down arrow on the face, and a nationality flag belongs on the
 // bench and the written line-up, not on the list of subs that have been made.
+// A lineup row's unabbreviated name, wherever its source keeps it.
+const fullOf = (p: any): string => String(p?.nav?.full || p?.full || p?.name || '');
+
 function SubFace({ on, photo, photoAlt, crest, color, num }: {
   on: boolean; photo?: string; photoAlt?: string; crest?: string; color: string; num?: string | number;
 }) {
@@ -944,6 +947,41 @@ export default function EspnMatch({ id }: { id: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refs?.fs?.id, refs?.fs?.day, v?.live, preTick, liveTick]);
 
+  // Faces when neither Flashscore's sheet nor FotMob's supplied the squad. ESPN
+  // photographs about two players in twenty, so a match drawn from it alone was
+  // forty numbers and no people. Flashscore's search has nearly all of them, by
+  // name. Given a few seconds first: usually one of the other two answers, and
+  // these are forty small requests nobody then needs.
+  const [byName, setByName] = useState<Map<string, string>>(new Map());
+  useEffect(() => { setByName(new Map()); }, [id]);
+  const bare = (side: 'home' | 'away') =>
+    !!v && !(side === 'home' ? sheet?.homeLineup : sheet?.awayLineup)?.length && !faces?.[side]?.xi?.length
+    && !!(side === 'home' ? v.homeLineup : v.awayLineup)?.length;
+  const bareHome = bare('home'), bareAway = bare('away');
+  useEffect(() => {
+    if (!v || !(bareHome || bareAway)) return;
+    let on = true;
+    const h = setTimeout(() => {
+      for (const [need, club, rows] of [
+        [bareHome, v.home.name, [...v.homeLineup, ...(v.benchHome || [])]],
+        [bareAway, v.away.name, [...v.awayLineup, ...(v.benchAway || [])]],
+      ] as [boolean, string, any[]][]) {
+        if (!need) continue;
+        const from = new Map(rows.map((p) => [fullOf(p), String(p.country || '')]));
+        void fsPlayersByName([...from.keys()], club, 12_000, from).then((got) => {
+          if (!on || !got.size) return;
+          setByName((was) => {
+            const next = new Map(was);
+            got.forEach((x, name) => { if (x.photo) next.set(`${club}|${name}`, x.photo); });
+            return next;
+          });
+        }).catch(() => {});
+      }
+    }, 2500);
+    return () => { on = false; clearTimeout(h); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, bareHome, bareAway, v?.homeLineup?.length, v?.awayLineup?.length]);
+
   // While the fixture is still to come, nudge the team-sheet fetch below on the
   // slow clock so a predicted eleven is replaced the moment a real one is filed.
   // Once a minute while live. It carries the clock's real seconds, the added
@@ -1482,6 +1520,12 @@ export default function EspnMatch({ id }: { id: string }) {
   // and is the only thing that decides who is playing; FotMob contributes faces and
   // nationalities to those same players through withFaces, nothing more.
   const XI = 11;
+  // The faces found by name (see `byName`), on rows that came with none. The tap
+  // carries the same face onto the player's own page.
+  const named = (rows: any[], side: 'home' | 'away'): any[] => rows.map((p) => {
+    const photo = p.photo || byName.get(`${v?.[side].name}|${fullOf(p)}`);
+    return photo && photo !== p.photo ? { ...p, photo, ...(p.nav ? { nav: { ...p.nav, photo } } : null) } : p;
+  });
   const sideOf = (side: 'home' | 'away') => {
     // Three sources, in the order they are worth having. Nothing is spliced:
     // whichever one is used supplies the XI, the bench and the formation
@@ -1521,8 +1565,8 @@ export default function EspnMatch({ id }: { id: string }) {
       };
     }
     return {
-      xi: withFaces((baseXI || []) as any[], side).slice(0, XI),
-      bench: withFaces(((side === 'home' ? v?.benchHome : v?.benchAway) || []) as any[], side),
+      xi: named(withFaces((baseXI || []) as any[], side), side).slice(0, XI),
+      bench: named(withFaces(((side === 'home' ? v?.benchHome : v?.benchAway) || []) as any[], side), side),
       formation: (side === 'home' ? v?.formationHome : v?.formationAway) || '',
     };
   };
@@ -1618,7 +1662,7 @@ export default function EspnMatch({ id }: { id: string }) {
       // Same reason as withFaces above: where FotMob knew this player, the tap
       // opens their profile by id rather than searching for the name.
       pid: m?.id ? `fmb:${m.id}` : (local?.nav?.pid || ''),
-      full: m?.full || local?.nav?.full || '',
+      full: m?.full || local?.nav?.full || (local as any)?.full || '',
       num: local?.num ?? '',
       photo: photos[0] || undefined,
       photoAlt: photos[1] || undefined,
@@ -2339,9 +2383,13 @@ export default function EspnMatch({ id }: { id: string }) {
                               >
                                 <Text style={[styles.lineupNum, end]}>{b.num}</Text>
                                 <BenchFace photo={b.photo} photoAlt={b.photoAlt} flag={b.flag} crest={b.clubCrest} color={team.color} size={24} />
-                                <View style={[styles.lineupNameWrap, rev]}>
-                                  <Text style={[styles.lineupName, end]} numberOfLines={1}>{b.name}</Text>
-                                  <Marks goals={b.goals} assists={b.assists} ownGoals={ownGoalsOf(b.name, isHome)} />
+                                {/* The minute under the name, as the starters have
+                                    it: beside it, it cut the name short. */}
+                                <View style={[styles.lineupNameCol, !isHome && { alignItems: 'flex-end' }]}>
+                                  <View style={[styles.lineupNameWrap, rev]}>
+                                    <Text style={[styles.lineupName, end]} numberOfLines={1}>{b.name}</Text>
+                                    <Marks goals={b.goals} assists={b.assists} ownGoals={ownGoalsOf(b.name, isHome)} />
+                                  </View>
                                   {b.subOn ? <SubTag on min={b.subMin} /> : null}
                                 </View>
                               </Pressable>
@@ -2357,14 +2405,20 @@ export default function EspnMatch({ id }: { id: string }) {
                           {coachHome ? (
                             <Pressable style={styles.coachTap} onPress={() => openCoach('home', coachHome)} accessibilityRole="button" accessibilityLabel={`Open ${coachHome}`}>
                               <BenchFace photo={coachPhotoHome} photoAlt={coachAltHome} color={v.home.color} size={24} />
-                              <Text style={styles.coachTxt} numberOfLines={1}>{`Coach · ${coachHome}`}</Text>
+                              <View style={{ flexShrink: 1, minWidth: 0 }}>
+                                <Text style={styles.coachName} numberOfLines={1}>{coachHome}</Text>
+                                <Text style={styles.coachRole}>Coach</Text>
+                              </View>
                             </Pressable>
                           ) : null}
                         </View>
                         <View style={[styles.coachCell, styles.coachCellAway]}>
                           {coachAway ? (
                             <Pressable style={[styles.coachTap, { justifyContent: 'flex-end' }]} onPress={() => openCoach('away', coachAway)} accessibilityRole="button" accessibilityLabel={`Open ${coachAway}`}>
-                              <Text style={[styles.coachTxt, { textAlign: 'right' }]} numberOfLines={1}>{`Coach · ${coachAway}`}</Text>
+                              <View style={{ flexShrink: 1, minWidth: 0, alignItems: 'flex-end' }}>
+                                <Text style={styles.coachName} numberOfLines={1}>{coachAway}</Text>
+                                <Text style={styles.coachRole}>Coach</Text>
+                              </View>
                               <BenchFace photo={coachPhotoAway} photoAlt={coachAltAway} color={v.away.color} size={24} />
                             </Pressable>
                           ) : null}
@@ -2534,7 +2588,8 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   tableGroup: { color: t.text, fontSize: 14, fontFamily: fonts.bold, letterSpacing: -0.1 },
   listGoal: { fontSize: 11, color: t.text },
   coachRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: t.surface, marginTop: 12, paddingTop: 10 },
-  coachTxt: { fontSize: 13, color: t.mute, fontFamily: fonts.regular, flexShrink: 1 },
+  coachName: { fontSize: 14, lineHeight: 17, color: t.text, fontFamily: fonts.medium },
+  coachRole: { fontSize: 12, lineHeight: 15, color: t.mute, fontFamily: fonts.regular },
   coachCell: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 7 },
   coachCellAway: { justifyContent: 'flex-end' },
   coachTap: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 32 },

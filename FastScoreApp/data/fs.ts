@@ -2453,28 +2453,55 @@ export async function fsSquadFromLineups(games: { id: string; home: boolean }[])
   return ORDER.filter((t) => groups.get(t)?.length).map((title) => ({ title, players: groups.get(title)! }));
 }
 
+// Answered lookups, kept while the app is open: a lineup is reopened far more
+// often than a face changes. Only a real answer is kept, never a failed request.
+const byName = new Map<string, { photo: string; path: string } | null>();
+const nameWords = (s: string) =>
+  s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/ø/g, 'o').replace(/ł/g, 'l').replace(/ß/g, 'ss').replace(/ı/g, 'i')
+    .replace(/[^a-z -]/g, '').split(/[\s-]+/).filter(Boolean);
+
 /**
- * Flashscore's own record for each player on a name-only squad list (Wikipedia's,
- * for a club with no squad anywhere else): his face and his profile, matched on
- * the full name and on the club, so a namesake at another club is never taken.
+ * Flashscore's own record for each player named by a source with no Flashscore
+ * id: his face and his profile. A namesake at another club is never taken. In
+ * order: the full name at this club; the same surname and first initial there,
+ * where only one man fits ("Andy" and "Andrew" Robertson); and, for a match old
+ * enough that he has moved on, the only man of that full name from that country
+ * (`countries`, by name — skipped where it is not given).
  */
-export async function fsPlayersByName(names: string[], club: string, budgetMs = 6000): Promise<Map<string, { photo: string; path: string }>> {
+export async function fsPlayersByName(
+  names: string[], club: string, budgetMs = 6000, countries?: Map<string, string>,
+): Promise<Map<string, { photo: string; path: string }>> {
   const out = new Map<string, { photo: string; path: string }>();
-  const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z ]/g, '').trim();
-  const words = (s: string) => norm(s).split(/\s+/).filter(Boolean).sort().join(' ');
   const one = async (name: string) => {
+    const country = countries?.get(name) || '';
+    const key = `${name}|${club}|${country}`;
+    const known = byName.get(key);
+    if (known !== undefined) { if (known) out.set(name, known); return; }
     try {
-      const url = `${FS_SEARCH}?q=${encodeURIComponent(name)}&lang-id=1&type-ids=4&project-type-id=1&project-id=2&sport-ids=1`;
+      const url = `${FS_SEARCH}?q=${encodeURIComponent(searchTerm(name))}&lang-id=1&type-ids=4&project-type-id=1&project-id=2&sport-ids=1`;
       const res = await fetch(url, { headers: WEB_HEADERS });
-      const list: any[] = res.ok ? await res.json() : [];
+      if (!res.ok) return;
+      const body = await res.json();
+      const list: any[] = Array.isArray(body) ? body : [];
+      const mine = nameWords(name), whole = [...mine].sort().join(' ');
       // Flashscore writes "Surname Forename"; the words are compared as a set.
-      const hit = (Array.isArray(list) ? list : []).find((x) =>
-        words(String(x?.name || '')) === words(name)
-        && (x?.teams || []).some((t: any) => t?.kind === 'TEAM' && matchScore(String(t?.name || ''), club) > 0));
-      if (!hit) return;
+      const exact = list.filter((x) => nameWords(String(x?.name || '')).sort().join(' ') === whole);
+      const here = (x: any) => (x?.teams || []).some((t: any) => t?.kind === 'TEAM' && matchScore(String(t?.name || ''), club) > 0);
+      let hit = exact.find(here);
+      if (!hit && mine.length > 1) {
+        const near = list.filter((x) => {
+          const w = nameWords(String(x?.name || ''));
+          return w.length > 1 && here(x) && w[0] === mine[mine.length - 1] && w[w.length - 1][0] === mine[0][0];
+        });
+        if (near.length === 1) hit = near[0];
+      }
+      if (!hit && country && exact.length === 1 && String(exact[0]?.defaultCountry?.name || '').toLowerCase() === country.toLowerCase()) hit = exact[0];
+      if (!hit) { byName.set(key, null); return; }
       const imgs: any[] = hit.images || [];
       const img = imgs.find((i) => i?.variantTypeId === 15) || imgs[imgs.length - 1];
-      out.set(name, { photo: img?.path ? fsImg(String(img.path)) : '', path: `/player/${hit.url}/${hit.id}/` });
+      const got = { photo: img?.path ? fsImg(String(img.path)) : '', path: `/player/${hit.url}/${hit.id}/` };
+      byName.set(key, got);
+      out.set(name, got);
     } catch {
       // Left without; the row still reads.
     }
