@@ -1,4 +1,4 @@
-import { memo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, type LayoutChangeEvent } from 'react-native';
 import { Image } from 'expo-image';
 import Pressable from './Pressable';
@@ -35,7 +35,7 @@ const nameSize = (n: string) => (n.length <= 10 ? 10.5 : n.length <= 14 ? 9.5 : 
 // The shirt number leads the surname ("1 Alisson"), lighter than the name —
 // the way the big apps label a lineup. It used to be a chip on the rim of the
 // face, which collided with the rating and the badges round it.
-const PlayerName = memo(function PlayerName({ name, num }: { name: string; num?: number | string }) {
+const PlayerName = memo(function PlayerName({ name, num, off }: { name: string; num?: number | string; off?: boolean }) {
   const size = nameSize(`${num ?? ''} ${name}`);
   return (
     <Text
@@ -43,6 +43,9 @@ const PlayerName = memo(function PlayerName({ name, num }: { name: string; num?:
       numberOfLines={2}
       ellipsizeMode="clip"
     >
+      {/* Subbed off: an arrow in front of the name. As a fourth badge on the
+          shirt it crowded the rating, the ball and the boot. */}
+      {off ? <Text style={{ color: '#FF9B9B', fontFamily: fonts.bold }}>{'↓ '}</Text> : null}
       {num != null && num !== '' ? <Text style={styles.pNum}>{`${num} `}</Text> : null}
       {name}
     </Text>
@@ -107,17 +110,17 @@ const Player = memo(function Player({ p, color, box, league, onTap }: { p: P; co
           </View>
         )}
         <View style={styles.ratingAbs}>
-          <RatingChip value={p.rating} bg={p.ratingBg} fontSize={11.5} potm={p.potm} />
+          <RatingChip value={p.rating} bg={p.ratingBg} fontSize={10.5} potm={p.potm} />
         </View>
         {/* Each badge gets a corner of its own. Goal and assist used to share one
             anchor with the assist tucked *behind* the goal, so a player who did
             both showed a ball and a sliver of something underneath it — the boot
             was unreadable exactly when it was worth reading. The four corners are
-            now: goal top-left, rating top-right, assist bottom-left, subbed-off
-            bottom-right. Nothing overlaps and each corner means one thing. */}
+            now: goal top-left, rating top-right, assist bottom-left. Nothing
+            overlaps and each corner means one thing. */}
         {goals > 0 ? (
           <View style={[styles.badge, styles.goalBadge]} pointerEvents="none">
-            <MaterialCommunityIcons name="soccer" size={13} color="#0B1626" />
+            <MaterialCommunityIcons name="soccer" size={12} color="#0B1626" />
             {goals > 1 ? <Text style={styles.badgeCount}>×{goals}</Text> : null}
           </View>
         ) : null}
@@ -125,26 +128,18 @@ const Player = memo(function Player({ p, color, box, league, onTap }: { p: P; co
             the right end, and below it when he did both. */}
         {ownGoals > 0 ? (
           <View style={[styles.badge, styles.goalBadge, goals > 0 && { top: 16 }]} pointerEvents="none">
-            <MaterialCommunityIcons name="soccer" size={13} color="#E0393E" />
+            <MaterialCommunityIcons name="soccer" size={12} color="#E0393E" />
             {ownGoals > 1 ? <Text style={[styles.badgeCount, { color: '#E0393E' }]}>×{ownGoals}</Text> : null}
           </View>
         ) : null}
         {assists > 0 ? (
           <View style={[styles.badge, styles.assistBadge]} pointerEvents="none">
-            <AssistBoot size={15} color="#0B1626" centered />
+            <AssistBoot size={13} color="#0B1626" centered />
             {assists > 1 ? <Text style={styles.badgeCount}>×{assists}</Text> : null}
           </View>
         ) : null}
-        {/* Subbed off: a compact red badge in its own corner. The minute lives
-            in the lists below — on the pitch a wider tag ran over the shirt
-            number on the bottom edge. */}
-        {p.subOff ? (
-          <View style={styles.subOffBadge}>
-            <MaterialCommunityIcons name="arrow-down-bold" size={12} color="#fff" />
-          </View>
-        ) : null}
       </View>
-      <PlayerName name={surname(p.name)} num={photoOk ? p.num : undefined} />
+      <PlayerName name={surname(p.name)} num={photoOk ? p.num : undefined} off={p.subOff} />
     </Pressable>
   );
 });
@@ -164,6 +159,11 @@ const inkOn = (hex: string) => {
 };
 const GRASS_A = '#1E5A2C', GRASS_B = '#1B5228', CHALK = 'rgba(255,255,255,0.42)';
 
+// Faces for a side or shirts for a side, not one face among ten shirts: with
+// pictures for fewer than half of an eleven, all of it wears shirts.
+const alike = (xi: P[]): P[] =>
+  xi.filter((p) => p.photo || p.photoAlt).length * 2 >= xi.length ? xi : xi.map((p) => ({ ...p, photo: undefined, photoAlt: undefined }));
+
 // `onPlayer`: a tap opens that player's match sheet on the screen holding the
 // pitch (components/PlayerMatchSheet.tsx); without it a tap goes to his profile.
 export default function Pitch({ home, away, homeColor, awayColor, league, onPlayer }: { home: P[]; away: P[]; homeColor: string; awayColor: string; league?: string; onPlayer?: (p: P, isHome: boolean) => void }) {
@@ -172,6 +172,8 @@ export default function Pitch({ home, away, homeColor, awayColor, league, onPlay
     const { width, height } = e.nativeEvent.layout;
     setBox((b) => (Math.abs(b.w - width) < 1 && Math.abs(b.h - height) < 1 ? b : { w: width, h: height }));
   };
+  const homeXI = useMemo(() => alike(home), [home]);
+  const awayXI = useMemo(() => alike(away), [away]);
   return (
     <View style={styles.pitch} onLayout={onLayout}>
       {/* The pitch to scale: every line in metres on the real 68 m width, the
@@ -203,8 +205,8 @@ export default function Pitch({ home, away, homeColor, awayColor, league, onPlay
           );
         })}
       </Svg>
-      {home.map((p, i) => <Player key={'h' + i} p={p} color={homeColor} box={box} league={league} onTap={onPlayer ? () => onPlayer(p, true) : undefined} />)}
-      {away.map((p, i) => <Player key={'a' + i} p={p} color={awayColor} box={box} league={league} onTap={onPlayer ? () => onPlayer(p, false) : undefined} />)}
+      {homeXI.map((p, i) => <Player key={'h' + i} p={p} color={homeColor} box={box} league={league} onTap={onPlayer ? () => onPlayer(p, true) : undefined} />)}
+      {awayXI.map((p, i) => <Player key={'a' + i} p={p} color={awayColor} box={box} league={league} onTap={onPlayer ? () => onPlayer(p, false) : undefined} />)}
     </View>
   );
 }
@@ -231,16 +233,13 @@ const styles = StyleSheet.create({
   jerseyNum: { fontFamily: fonts.rowBold, fontSize: 13, marginTop: 3, fontVariant: ['tabular-nums'], includeFontPadding: false },
   pNum: { fontFamily: fonts.rowMedium, color: 'rgba(255,255,255,0.7)' },
   // One corner each, nothing overlapping anything: goal top-left, rating
-  // top-right, assist bottom-left, subbed-off bottom-right, shirt number centred
-  // on the bottom edge between the last two.
-  ratingAbs: { position: 'absolute', top: -7, right: -16 },
-  // Clean white discs lifted off the grass by a soft shadow — the thick navy
-  // ring they had read as clip-art.
-  badge: { position: 'absolute', minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 3, backgroundColor: '#fff', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 2, shadowOffset: { width: 0, height: 1 }, elevation: 3 },
-  goalBadge: { top: -6, left: -13 },
-  assistBadge: { bottom: -6, left: -13 },
+  // top-right, assist bottom-left.
+  ratingAbs: { position: 'absolute', top: -7, right: -14 },
+  // Plain white discs, small enough to leave the shirt number clear.
+  badge: { position: 'absolute', minWidth: 17, height: 17, borderRadius: 9, paddingHorizontal: 2, backgroundColor: '#fff', flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  goalBadge: { top: -5, left: -9 },
+  assistBadge: { bottom: -4, left: -9 },
   badgeCount: { fontSize: 10, fontFamily: fonts.rowBold, color: '#0B1626', marginLeft: 1, fontVariant: ['tabular-nums'] },
-  subOffBadge: { position: 'absolute', bottom: -4, right: -12, width: 19, height: 19, borderRadius: 9.5, backgroundColor: '#E5484D', borderWidth: 1.5, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   // Size and line height are set per player from the name's length (nameSize).
   pName: { textAlign: 'center', fontFamily: fonts.semibold, color: '#fff', textShadowColor: 'rgba(0,0,0,0.5)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 },
 });

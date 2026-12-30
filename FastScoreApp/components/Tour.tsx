@@ -35,15 +35,6 @@ export default function Tour() {
   const h = useRef(new Animated.Value(0)).current;
   const fade = useRef(new Animated.Value(0)).current;
   const card = useRef(new Animated.Value(0)).current;
-  const pulse = useRef(new Animated.Value(0)).current;
-
-  // The ring breathes outwards while a step is up.
-  useEffect(() => {
-    if (step < 0) return;
-    const a = Animated.loop(Animated.timing(pulse, { toValue: 1, duration: 1400, easing: Easing.out(Easing.quad), useNativeDriver: true }));
-    a.start();
-    return () => a.stop();
-  }, [step >= 0]);
 
   useEffect(() => {
     if (step < 0) {
@@ -98,8 +89,6 @@ export default function Tour() {
   const next = () => { tap(); setTourStep(shown + 1); };
   const skip = () => { tap(); endTour(); };
 
-  const ringScale = pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.12] });
-  const ringOpacity = pulse.interpolate({ inputRange: [0, 1], outputRange: [0.7, 0] });
   const cardShift = card.interpolate({ inputRange: [0, 1], outputRange: [below ? -10 : 10, 0] });
 
   return (
@@ -116,11 +105,8 @@ export default function Tour() {
         />
       </Pressable>
 
-      {/* The lit box, and a ring breathing out of it. */}
-      <Animated.View pointerEvents="none" style={[styles.box, { left: x, top: y, width: w, height: h, borderColor: t.accent }]} />
-      <Animated.View pointerEvents="none" style={{ position: 'absolute', left: x, top: y, width: w, height: h }}>
-        <Animated.View style={[styles.box, { left: 0, top: 0, right: 0, bottom: 0, borderColor: t.accent, opacity: ringOpacity, transform: [{ scale: ringScale }] }]} />
-      </Animated.View>
+      {/* The lit box. */}
+      <Animated.View pointerEvents="none" style={[styles.box, { left: x, top: y, width: w, height: h, borderColor: '#fff' }]} />
 
       {rect ? (
         <Animated.View
@@ -130,22 +116,14 @@ export default function Tour() {
             below ? { top: rect.y + rect.h + ARROW + 4 } : { bottom: H - rect.y + ARROW + 4 },
           ]}
         >
-          <View style={[styles.arrow, { left: arrowLeft }, below ? { top: -ARROW / 2, borderLeftWidth: 1, borderTopWidth: 1 } : { bottom: -ARROW / 2, borderRightWidth: 1, borderBottomWidth: 1 }]} />
-          <View style={styles.headRow}>
-            {/* Progress as a row of small squares, the current one filled. */}
-            <View style={styles.squares}>
-              {TOUR_STEPS.map((st, i) => (
-                <View key={st.key} style={[styles.square, i === shown ? { backgroundColor: t.accent, width: 16 } : i < shown ? { backgroundColor: t.accent, opacity: 0.45 } : null]} />
-              ))}
-            </View>
-            <Text style={styles.count}>{`${shown + 1} of ${TOUR_STEPS.length}`}</Text>
-          </View>
+          <View style={[styles.arrow, { left: arrowLeft }, below ? { top: -ARROW / 2 } : { bottom: -ARROW / 2 }]} />
           <Text style={styles.title}>{s.title}</Text>
           <Text style={styles.body}>{s.body}</Text>
           <View style={styles.actions}>
-            {last ? <View /> : (
+            <Text style={styles.count}>{`${shown + 1} of ${TOUR_STEPS.length}`}</Text>
+            {last ? null : (
               <Pressable onPress={skip} hitSlop={10}>
-                <Text style={styles.skip}>Skip tour</Text>
+                <Text style={styles.skip}>Skip</Text>
               </Pressable>
             )}
             <Pressable onPress={next} style={[styles.next, { backgroundColor: t.accent }]}>
@@ -162,22 +140,17 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   dim: { position: 'absolute', borderWidth: RING, borderColor: DIM, borderRadius: RING + RADIUS },
   box: { position: 'absolute', borderWidth: 2, borderRadius: RADIUS },
   card: {
-    position: 'absolute', backgroundColor: t.card, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: t.cardBorder,
+    position: 'absolute', backgroundColor: t.card, borderRadius: 14,
     paddingHorizontal: 16, paddingTop: 14, paddingBottom: 12,
-    shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 12,
   },
   arrow: {
     position: 'absolute', width: ARROW, height: ARROW, backgroundColor: t.card, transform: [{ rotate: '45deg' }],
-    borderColor: t.cardBorder,
   },
-  headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
-  squares: { flexDirection: 'row', gap: 5, alignItems: 'center' },
-  square: { width: 7, height: 7, borderRadius: 2, backgroundColor: t.surface },
-  count: { color: t.mute, fontSize: 11, fontFamily: fonts.semibold },
-  title: { color: t.text, fontSize: 18, fontFamily: fonts.bold },
+  count: { flex: 1, color: t.mute, fontSize: 13, fontFamily: fonts.regular },
+  title: { color: t.text, fontSize: 17, fontFamily: fonts.bold },
   body: { color: t.sub, fontSize: 14, lineHeight: 20, fontFamily: fonts.regular, marginTop: 4 },
-  actions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14 },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 18, marginTop: 14 },
   skip: { color: t.mute, fontSize: 14, fontFamily: fonts.semibold },
-  next: { paddingHorizontal: 20, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  next: { paddingHorizontal: 20, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   nextTxt: { fontSize: 14, fontFamily: fonts.semibold },
 });

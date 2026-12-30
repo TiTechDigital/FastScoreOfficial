@@ -170,10 +170,6 @@ function MatchRow({ nav, timeLabel, live, kickoff, homeName, homeColor, homeScor
       android_ripple={{ color: t.surface }}
       style={({ pressed }) => [styles.row, pressed && { backgroundColor: t.surface }]}
     >
-      {/* A live match is marked down its whole edge, not only by a red minute —
-          the thing being looked for in a long list. */}
-      {live ? <View style={[styles.liveEdge, { backgroundColor: t.live }]} /> : null}
-
       <View style={styles.timeCol}>
         <Text
           style={[styles.time, { color: live ? t.live : done ? t.mute : t.text, fontFamily: live ? fonts.rowBold : fonts.rowRegular }]}
@@ -211,13 +207,12 @@ function MatchRow({ nav, timeLabel, live, kickoff, homeName, homeColor, homeScor
             ) : null}
           </View>
           {flash === 'home' ? <GoalBall color={t.green} /> : null}
-          {/* A live score is red, the same red the minute beside it is: it is the
-              number on the row that is still moving, and the one an eye scanning
-              a thousand rows is looking for. A goal outranks it for the few
-              seconds the row stays lit. */}
+          {/* The minute alone is red on a live row. With the score and the edge
+              red as well, the Live tab was red from top to bottom and nothing on
+              it stood out. A goal still turns the score green. */}
           {/* "0 (4)" — the convention for a shootout score. */}
           {homeShootout ? <Text style={[styles.pens, { color: t.mute }]}>{`(${homeShootout})`}</Text> : null}
-          <Text style={[styles.score, { color: flash === 'home' ? t.green : live ? t.live : lostHome ? t.mute : t.text }]}>{/^[–—-]$/.test(String(homeScore).trim()) ? '' : homeScore}</Text>
+          <Text style={[styles.score, { color: flash === 'home' ? t.green : lostHome ? t.mute : t.text }]}>{/^[–—-]$/.test(String(homeScore).trim()) ? '' : homeScore}</Text>
         </View>
         <View style={styles.teamLine}>
           {flash === 'away' ? <GoalLight color={t.green} /> : null}
@@ -239,7 +234,7 @@ function MatchRow({ nav, timeLabel, live, kickoff, homeName, homeColor, homeScor
           </View>
           {flash === 'away' ? <GoalBall color={t.green} /> : null}
           {awayShootout ? <Text style={[styles.pens, { color: t.mute }]}>{`(${awayShootout})`}</Text> : null}
-          <Text style={[styles.score, { color: flash === 'away' ? t.green : live ? t.live : lostAway ? t.mute : t.text }]}>{/^[–—-]$/.test(String(awayScore).trim()) ? '' : awayScore}</Text>
+          <Text style={[styles.score, { color: flash === 'away' ? t.green : lostAway ? t.mute : t.text }]}>{/^[–—-]$/.test(String(awayScore).trim()) ? '' : awayScore}</Text>
         </View>
       </View>
 
@@ -286,7 +281,6 @@ const styles = StyleSheet.create({
   // thousand rows for. Club leads, score sits just above it because it is two
   // glyphs doing the work of a sentence, and the time drops back to a caption.
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 62, paddingVertical: 10, paddingLeft: 6 },
-  liveEdge: { position: 'absolute', left: 0, top: 10, bottom: 10, width: 3, borderTopRightRadius: 2, borderBottomRightRadius: 2 },
   // Holds "22:45" and a stoppage-time clock ("90+4'"); anything longer
   // ("Postp.") shrinks to fit rather than wrapping.
   timeCol: { width: 48, alignItems: 'center', justifyContent: 'center' },

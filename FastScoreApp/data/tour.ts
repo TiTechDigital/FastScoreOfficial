@@ -1,27 +1,24 @@
-// The Home tour: after the first-launch slides (app/tutorial.tsx) and the follow
-// screen, Home opens with a short walk over the real controls — each one lit in
-// a box with a tip beside it (components/Tour.tsx). Shown once per install, and
-// replayable from Settings.
+// The Home tour: a short walk over the real controls — each one lit in a box with
+// a tip beside it (components/Tour.tsx). Started from Settings. It used to open by
+// itself on the first Home, straight after five slides and the follow screen,
+// which made three introductions before the first score.
 //
 // Screens mark what can be pointed at with `tourRef(key)`; the overlay measures
 // those views when their step comes up and skips any that are not on screen.
 
 import { useEffect, useState } from 'react';
 import { Dimensions } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export type TourStep = { key: string; title: string; body: string };
 
 export const TOUR_STEPS: TourStep[] = [
-  { key: 'dates', title: 'Pick a day', body: 'Step a day with the arrows, or tap the date for a week either side.' },
+  { key: 'dates', title: 'Pick a day', body: 'Step a day with the arrows, or tap the date for the calendar.' },
   { key: 'livePill', title: 'Live right now', body: 'Only the matches in play, with scores and minutes updating as they happen.' },
   { key: 'search', title: 'Find anything', body: 'Teams, players and competitions, from anywhere in the world.' },
   { key: 'bell', title: 'Your alerts', body: 'Choose which kick-offs, goals and results reach your lock screen.' },
   { key: 'tab.favorites', title: 'Your teams first', body: 'Star a club on its page and its matches collect here.' },
-  { key: 'tab.settings', title: 'Make it yours', body: 'Dark or light, alerts and more. You can replay this tour from here.' },
+  { key: 'tab.settings', title: 'Make it yours', body: 'Dark or light, alerts and more. This tour is here whenever you want it.' },
 ];
-
-const KEY = 'fs.tour.v2';
 
 const targets = new Map<string, any>();
 const refFns = new Map<string, (node: any) => void>();
@@ -82,15 +79,5 @@ export function setTourStep(n: number) {
 export function endTour() {
   step = -1;
   emit();
-  AsyncStorage.setItem(KEY, '1').catch(() => {});
 }
 
-/** Starts the tour once per install. Called by Home when it first shows. */
-export async function maybeStartTour() {
-  try {
-    if ((await AsyncStorage.getItem(KEY)) === '1') return;
-  } catch {
-    return;
-  }
-  if (step === -1) startTour();
-}

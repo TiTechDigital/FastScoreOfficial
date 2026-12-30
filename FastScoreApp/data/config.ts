@@ -83,3 +83,8 @@ export const DATE_CATEGORIES: Record<string, number[]> = {
  * The AI news writer (not built yet). When set, the News tab asks it first.
  */
 export const NEWS_API_URL: string = '';
+
+// The public privacy policy and the address it gives for questions
+// (PRIVACY_POLICY.md at the root of this repository). Opened from Settings.
+export const PRIVACY_URL = 'https://github.com/TiTechDigital/FastScoreOfficial/blob/main/PRIVACY_POLICY.md';
+export const CONTACT_EMAIL = 'info@titechdigital.it';

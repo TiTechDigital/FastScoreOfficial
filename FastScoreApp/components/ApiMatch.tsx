@@ -5,7 +5,8 @@ import { leagueNavForName } from '../data/league';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackButton, UnderlineTabs } from './detail';
 import PageSkeleton from './PageSkeleton';
-import { Card, SectionLabel, StatBars, go } from './ui';
+import MatchStats from './MatchStats';
+import { Card, SectionLabel, go } from './ui';
 import TeamLogo from './TeamLogo';
 import Timeline from './Timeline';
 import { apiGet, ep } from '../data/api';
@@ -107,42 +108,13 @@ export default function ApiMatch({ id }: { id: number | string }) {
 
         {tab === 'stats' ? (
           statGroups.length ? (
-            <View style={{ gap: 12 }}>
-              <Card style={styles.possCard}>
-                <View style={{ alignItems: 'center' }}>
-                  <Text style={[styles.possBig, { color: t.text }]}>{possHome}%</Text>
-                  <Text style={styles.possShort}>{teamShort(home)}</Text>
-                </View>
-                <View style={{ alignItems: 'center' }}>
-                  <Text style={styles.possLabel}>Possession</Text>
-                  <View style={styles.possBar}>
-                    <View style={{ height: '100%', backgroundColor: hc, width: `${possHome}%` }} />
-                    <View style={{ height: '100%', backgroundColor: ac, width: `${possAway}%` }} />
-                  </View>
-                </View>
-                <View style={{ alignItems: 'center' }}>
-                  <Text style={[styles.possBig, { color: t.text }]}>{possAway}%</Text>
-                  <Text style={styles.possShort}>{teamShort(away)}</Text>
-                </View>
-              </Card>
-              {statGroups.map((g, gi) => (
-                <Card key={gi} style={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 16 }}>
-                  <SectionLabel style={{ marginBottom: 12 }}>{g.title}</SectionLabel>
-                  <View style={{ gap: 13 }}>
-                    {g.rows.map((row, ri) => (
-                      <View key={ri}>
-                        <View style={styles.statTop}>
-                          <Text style={styles.statVal}>{row.homeVal}</Text>
-                          <Text style={styles.statLabel}>{row.label}</Text>
-                          <Text style={styles.statVal}>{row.awayVal}</Text>
-                        </View>
-                        <StatBars homePct={row.homePct} awayPct={row.awayPct} homeVal={row.homeVal} awayVal={row.awayVal} homeColor={hc} awayColor={ac} />
-                      </View>
-                    ))}
-                  </View>
-                </Card>
-              ))}
-            </View>
+            <MatchStats
+              groups={statGroups}
+              possHome={possHome}
+              possAway={possAway}
+              home={{ short: teamShort(home), color: hc }}
+              away={{ short: teamShort(away), color: ac }}
+            />
           ) : <Text style={styles.none}>No stats available.</Text>
         ) : null}
       </ScrollView>
@@ -170,12 +142,4 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   score: { color: '#fff', fontFamily: fonts.rowBold, fontSize: 40, lineHeight: 47, letterSpacing: -0.5, fontVariant: ['tabular-nums'], includeFontPadding: false },
   body: { padding: 14, paddingBottom: 28 },
   none: { textAlign: 'center', color: t.mute, fontSize: 13, paddingVertical: 40, fontFamily: fonts.regular },
-  possCard: { padding: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  possBig: { fontFamily: fonts.rowBold, fontSize: 30, lineHeight: 31 },
-  possShort: { fontSize: 11, color: t.mute, fontFamily: fonts.medium },
-  possLabel: { fontSize: 14, fontFamily: fonts.bold, letterSpacing: -0.1, color: t.text, marginBottom: 8 },
-  possBar: { width: 110, height: 8, borderRadius: 4, backgroundColor: t.surface, overflow: 'hidden', flexDirection: 'row' },
-  statTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 5 },
-  statVal: { fontFamily: fonts.rowBold, fontSize: 17, color: t.text },
-  statLabel: { fontSize: 12, color: t.sub, fontFamily: fonts.medium },
 });

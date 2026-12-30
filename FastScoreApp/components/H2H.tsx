@@ -29,11 +29,10 @@ const open = (m: FsH2HMatch) => {
     .catch(() => {});
 };
 
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const dateOf = (at: number) => {
   const d = new Date(at);
-  const dd = String(d.getDate()).padStart(2, '0');
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  return `${dd}.${mm}.${String(d.getFullYear()).slice(2)}`;
+  return `${d.getDate()} ${MON[d.getMonth()]} ${d.getFullYear()}`;
 };
 
 function Row({ m, last, badge: showBadge, t, styles }: { m: FsH2HMatch; last: boolean; badge: boolean; t: Theme; styles: ReturnType<typeof makeStyles> }) {
@@ -159,15 +158,15 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   tallyNums: { flex: 1, flexDirection: 'row' },
   tallyCell: { flex: 1, alignItems: 'center' },
   tallyNum: { fontFamily: fonts.rowBold, fontSize: 26, lineHeight: 32, fontVariant: ['tabular-nums'], includeFontPadding: false },
-  tallyLbl: { fontSize: 10, color: t.mute, fontFamily: fonts.medium },
+  tallyLbl: { fontSize: 12, color: t.mute, fontFamily: fonts.medium },
   bar: { flexDirection: 'row', height: 6, borderRadius: 3, overflow: 'hidden', gap: 2, marginTop: 14 },
   tallyFoot: { fontSize: 12, color: t.mute, textAlign: 'center', marginTop: 8, fontFamily: fonts.regular },
 
   listTitle: { fontSize: 14, color: t.text, letterSpacing: -0.1, fontFamily: fonts.bold, marginBottom: 2 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10 },
-  when: { width: 74 },
-  date: { fontSize: 12, color: t.sub, fontFamily: fonts.medium, fontVariant: ['tabular-nums'] },
-  comp: { fontSize: 10, color: t.mute, fontFamily: fonts.regular, marginTop: 2 },
+  when: { width: 92 },
+  date: { fontSize: 13, color: t.sub, fontFamily: fonts.medium, fontVariant: ['tabular-nums'] },
+  comp: { fontSize: 12, lineHeight: 15, color: t.mute, fontFamily: fonts.regular, marginTop: 2 },
   side: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   sideName: { flex: 1, fontSize: 13, color: t.sub, fontFamily: fonts.regular },
   sideScore: { fontSize: 14, color: t.sub, fontFamily: fonts.semibold, minWidth: 16, textAlign: 'right', fontVariant: ['tabular-nums'] },

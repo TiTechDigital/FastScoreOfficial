@@ -37,6 +37,14 @@ export function useVenue(name: string, homeTeam: string, homeTeamId = ''): { ven
 
 export const venueNav = (name: string, teamId: string) => ({ type: 'venue' as const, name, teamId });
 
+/**
+ * The Match info rows that are still news once the Stadium card is drawn under
+ * them: the ground's name and capacity move onto the card rather than being
+ * said twice on one page. A fact the card does not hold keeps its row.
+ */
+export const withoutGround = <R extends { label: string }>(rows: R[], venue: VenueView | null): R[] =>
+  venue ? rows.filter((r) => r.label !== 'Stadium' && !(r.label === 'Capacity' && venue.capacity)) : rows;
+
 export default function VenueCard({ venue, teamId, name }: { venue: VenueView; teamId: string; name: string }) {
   const t = useTheme();
   const styles = useMemo(() => makeStyles(t), [t]);

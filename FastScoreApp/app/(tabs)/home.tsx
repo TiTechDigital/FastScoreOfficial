@@ -9,7 +9,7 @@ import MatchRow from '../../components/MatchRow';
 import SkeletonRows from '../../components/SkeletonRows';
 import { Pill, CompCrest, CountryFlag, go } from '../../components/ui';
 import { SearchIcon, BellIcon, ChevronRight, ChevronLeft } from '../../components/icons';
-import BottomSheet from '../../components/BottomSheet';
+import DayPicker from '../../components/DayPicker';
 import { useStore, useTheme } from '../../store';
 import { SPORTS_SHOWN } from '../../data/model';
 import { USE_API, USE_ESPN_FOOTBALL, USE_FB_FOOTBALL, USE_APIFY_FOOTBALL, USE_SDB_LIVE, SPORT_SLUG, DATE_CATEGORIES } from '../../data/config';
@@ -22,7 +22,7 @@ import { prefetchMatches } from '../../data/prefetch';
 import { useApi, useStream } from '../../data/useApi';
 import { rowTier } from '../../data/tier';
 import { select } from '../../data/haptics';
-import { tourRef, maybeStartTour } from '../../data/tour';
+import { tourRef } from '../../data/tour';
 import { fonts } from '../../theme';
 import type { Theme } from '../../theme/theme';
 import { useTabBarInset } from './_layout';
@@ -72,19 +72,6 @@ export function MatchesScreen({ liveOnly = false }: { liveOnly?: boolean }) {
   const t = useTheme();
   const styles = useMemo(() => makeStyles(t), [t]);
   const [dateIdx, setDateIdx] = useState(liveOnly ? -1 : TODAY_IDX);
-
-  // Rebuilt once a day so a session left open overnight does not label the wrong
-  // pill 'Today'. Keyed on the date so the labels are stable within a day.
-  const todayKey = new Date().toDateString();
-  const days = useMemo(
-    () => Array.from({ length: DAY_SPAN * 2 + 1 }, (_, i) => {
-      const d = dateForIdx(i);
-      // Every pill carries its date on the second line, Today included — the
-      // word alone left it the only pill that didn't say which day it was.
-      return { idx: i, label: i === TODAY_IDX ? 'Today' : DOW[d.getDay()], num: d.getDate(), mon: MON[d.getMonth()] };
-    }),
-    [todayKey]
-  );
 
   // The day the date control shows. LIVE has no day of its own, so it keeps
   // the last one picked and All goes back to it.
@@ -257,16 +244,6 @@ export function MatchesScreen({ liveOnly = false }: { liveOnly?: boolean }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pulsing, rowsKey]);
 
-  // First visit: the tour over Home's own controls, once the list has landed so
-  // nothing moves under the box. The Live tab shares this screen and has no
-  // date strip, so it never starts it.
-  const toured = useRef(false);
-  useEffect(() => {
-    if (liveOnly || loading || toured.current) return;
-    toured.current = true;
-    const h = setTimeout(() => void maybeStartTour(), 700);
-    return () => clearTimeout(h);
-  }, [liveOnly, loading]);
   // Only Home marks targets; the Live tab draws the same header.
   const mark = (key: string) => (liveOnly ? undefined : tourRef(key));
 
@@ -452,31 +429,13 @@ export function MatchesScreen({ liveOnly = false }: { liveOnly?: boolean }) {
         </View>
       </View>}
 
-      <BottomSheet visible={daysOpen} onClose={() => setDaysOpen(false)} maxHeightRatio={0.7}>
-        <Text style={styles.sheetTitle}>Choose a day</Text>
-        <ScrollView>
-          {days.map((d) => {
-            const on = dateIdx === d.idx;
-            const off = d.idx - TODAY_IDX;
-            const dd = dateForIdx(d.idx);
-            return (
-              <Pressable
-                key={d.idx}
-                onPress={() => { setDaysOpen(false); pickDay(d.idx); }}
-                style={[styles.dayRow, { borderBottomColor: t.divider }]}
-              >
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.dayRowTxt, { color: on ? t.accent : t.text }]}>
-                    {off === 0 ? 'Today' : off === 1 ? 'Tomorrow' : off === -1 ? 'Yesterday' : `${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][dd.getDay()]}`}
-                  </Text>
-                  <Text style={[styles.dayRowSub, { color: t.mute }]}>{`${Math.abs(off) <= 1 ? `${DOW[dd.getDay()]} ` : ''}${dd.getDate()} ${MON[dd.getMonth()]} ${dd.getFullYear()}`}</Text>
-                </View>
-                {on ? <MaterialCommunityIcons name="check" size={20} color={t.accent} /> : null}
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      </BottomSheet>
+      <DayPicker
+        visible={daysOpen}
+        span={DAY_SPAN}
+        selected={dateIdx === -1 ? null : dateIdx - TODAY_IDX}
+        onPick={(off) => { setDaysOpen(false); pickDay(off + TODAY_IDX); }}
+        onClose={() => setDaysOpen(false)}
+      />
 
       {/* How much football is actually on. With three sources unioned this runs
           to four figures, and it is also where the feed says more is still
@@ -484,7 +443,7 @@ export function MatchesScreen({ liveOnly = false }: { liveOnly?: boolean }) {
       <View style={styles.countBar}>
         <Text style={styles.countTxt}>
           {/* On the Live tab every row is live: one count, said once. */}
-          {liveOnly && total ? <Text style={styles.countLive}>{`${total.toLocaleString()} ${total === 1 ? 'match' : 'matches'} live now`}</Text> : countText}
+          {liveOnly && total ? `${countText} live now` : countText}
           {liveCount && !liveOnly ? <Text style={styles.countLive}>{`  ·  ${liveCount} live`}</Text> : null}
         </Text>
         {stillLoading ? (
@@ -563,10 +522,6 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   dateArrow: { width: 30, height: 34, alignItems: 'center', justifyContent: 'center' },
   dateMid: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 34, paddingHorizontal: 4, minWidth: 92, justifyContent: 'center' },
   dateTxt: { fontSize: 14, fontFamily: fonts.semibold },
-  sheetTitle: { fontFamily: fonts.bold, fontSize: 18, color: t.text, letterSpacing: -0.3, marginBottom: 6 },
-  dayRow: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 56, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },
-  dayRowTxt: { fontSize: 15, fontFamily: fonts.semibold },
-  dayRowSub: { fontSize: 12, fontFamily: fonts.regular, marginTop: 1 },
   body: { paddingTop: 6, paddingBottom: 24 },
   // Rows run edge to edge, closed off by a hairline above the first and below
   // the last: the plain list both platforms use, and it gives club names the

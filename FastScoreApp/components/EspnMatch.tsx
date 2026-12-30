@@ -7,10 +7,11 @@ import PageSkeleton from './PageSkeleton';
 import type { ScrollViewInstance } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import VenueCard, { useVenue, venueNav } from './VenueCard';
+import VenueCard, { useVenue, withoutGround } from './VenueCard';
 import { coachIdForTeam, coachPhotoFor } from '../data/coach';
 import { BackButton, UnderlineTabs, InfoRow } from './detail';
-import { Card, SectionLabel, StatBars, RatingChip, BenchFace, go } from './ui';
+import MatchStats from './MatchStats';
+import { Card, SectionLabel, RatingChip, BenchFace, go } from './ui';
 import TeamLogo from './TeamLogo';
 import Timeline from './Timeline';
 import Momentum, { type MomentumGoal } from './Momentum';
@@ -130,13 +131,13 @@ const FACE = 24;
 // No country flag here on purpose: the substitutions card already carries the
 // green-up / red-down arrow on the face, and a nationality flag belongs on the
 // bench and the written line-up, not on the list of subs that have been made.
-function SubFace({ on, photo, photoAlt, crest, color }: {
-  on: boolean; photo?: string; photoAlt?: string; crest?: string; color: string;
+function SubFace({ on, photo, photoAlt, crest, color, num }: {
+  on: boolean; photo?: string; photoAlt?: string; crest?: string; color: string; num?: string | number;
 }) {
   const t = useTheme();
   return (
     <View style={{ width: FACE, height: FACE }}>
-      <BenchFace photo={photo} photoAlt={photoAlt} crest={crest} color={color} size={FACE} />
+      <BenchFace photo={photo} photoAlt={photoAlt} crest={crest} color={color} size={FACE} num={num} />
       <View style={[subFaceStyles.dir, { backgroundColor: on ? t.green : t.red, borderColor: t.card }]}>
         <MaterialCommunityIcons name={on ? 'arrow-up-bold' : 'arrow-down-bold'} style={subFaceStyles.arrow} />
       </View>
@@ -1618,6 +1619,7 @@ export default function EspnMatch({ id }: { id: string }) {
       // opens their profile by id rather than searching for the name.
       pid: m?.id ? `fmb:${m.id}` : (local?.nav?.pid || ''),
       full: m?.full || local?.nav?.full || '',
+      num: local?.num ?? '',
       photo: photos[0] || undefined,
       photoAlt: photos[1] || undefined,
       flag: m?.flag || local?.flag,
@@ -1805,6 +1807,7 @@ export default function EspnMatch({ id }: { id: string }) {
     ...(ground?.name && !hasRow('Stadium') ? [{ label: 'Stadium', value: ground.name }] : []),
     ...(capacity ? [{ label: 'Capacity', value: capacity }] : []),
   ];
+  const matchInfo = withoutGround(infoRows, ground$.venue);
 
   return (
     <View style={styles.root} onLayout={(e) => setViewH(e.nativeEvent.layout.height)}>
@@ -2023,19 +2026,18 @@ export default function EspnMatch({ id }: { id: string }) {
                     liveMinute={v.live ? v.minute : null}
                   />
                 ) : null}
-                {infoRows.length ? (
+                {matchInfo.length ? (
                   <Card style={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 2 }}>
                     <SectionLabel style={{ marginBottom: 10 }}>Match info</SectionLabel>
-                    {infoRows.map((r, i) => {
-                      const toGround = r.label === 'Stadium' && ground$.venue;
+                    {matchInfo.map((r, i) => {
                       return (
                         <InfoRow
                           key={i}
                           label={r.label}
                           value={r.value}
-                          last={i === infoRows.length - 1}
-                          chevron={!!toGround || r.label === 'Referee'}
-                          onPress={toGround ? () => go(venueNav(stadiumName, ground$.teamId)) : r.label === 'Referee' ? () => go(refNav(r.value)) : undefined}
+                          last={i === matchInfo.length - 1}
+                          chevron={r.label === 'Referee'}
+                          onPress={r.label === 'Referee' ? () => go(refNav(r.value)) : undefined}
                           />
                       );
                     })}
@@ -2046,27 +2048,15 @@ export default function EspnMatch({ id }: { id: string }) {
             ) : null}
 
             {pageTab.id === 'stats' ? (
-              <View style={{ gap: 12 }}>
-                <Card style={styles.possCard}>
-                  <View style={{ alignItems: 'center' }}>
-                    <Text style={[styles.possBig, { color: t.text }]}>{v.possHome}%</Text>
-                    <Text style={styles.possShort}>{v.home.short}</Text>
-                  </View>
-                  <View style={{ alignItems: 'center' }}>
-                    <Text style={styles.possLabel}>Ball possession</Text>
-                    <View style={styles.possBar}>
-                      <View style={{ height: '100%', backgroundColor: tint.home, width: `${v.possHome}%` }} />
-                      <View style={{ height: '100%', backgroundColor: tint.away, width: `${v.possAway}%` }} />
-                    </View>
-                  </View>
-                  <View style={{ alignItems: 'center' }}>
-                    <Text style={[styles.possBig, { color: t.text }]}>{v.possAway}%</Text>
-                    <Text style={styles.possShort}>{v.away.short}</Text>
-                  </View>
-                </Card>
-                {/* The shot map and the xG totals, the one view this tab is worth
-                    opening for before the final whistle. FotMob's shots where the
-                    fixture resolved there; absent, the card simply does not draw. */}
+              <MatchStats
+                groups={v.statGroups}
+                possHome={v.possHome}
+                possAway={v.possAway}
+                home={{ short: v.home.short, color: tint.home }}
+                away={{ short: v.away.short, color: tint.away }}
+              >
+                {/* FotMob's shots where the fixture resolved there; absent, the
+                    card simply does not draw. */}
                 {faces?.shots && faces.shots.length ? (
                   <ShotMap
                     shots={faces.shots}
@@ -2074,24 +2064,7 @@ export default function EspnMatch({ id }: { id: string }) {
                     away={{ short: v.away.short, color: tint.away }}
                   />
                 ) : null}
-                {v.statGroups.map((grp, gi) => (
-                  <Card key={gi} style={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 16 }}>
-                    <SectionLabel style={{ marginBottom: 12 }}>{grp.title.replace(/\bDefense\b/, 'Defence')}</SectionLabel>
-                    <View style={{ gap: 13 }}>
-                      {grp.rows.map((row, ri) => (
-                        <View key={ri}>
-                          <View style={styles.statTop}>
-                            <Text style={styles.statVal}>{row.homeVal}</Text>
-                            <Text style={styles.statLabel}>{row.label}</Text>
-                            <Text style={styles.statVal}>{row.awayVal}</Text>
-                          </View>
-                          <StatBars homePct={row.homePct} awayPct={row.awayPct} homeVal={row.homeVal} awayVal={row.awayVal} homeColor={tint.home} awayColor={tint.away} />
-                        </View>
-                      ))}
-                    </View>
-                  </Card>
-                ))}
-              </View>
+              </MatchStats>
             ) : null}
 
             {pageTab.id === 'lineups' ? (
@@ -2218,7 +2191,7 @@ export default function EspnMatch({ id }: { id: string }) {
                                             150pt wide and a name needs all of it
                                             it can get. The direction is badged
                                             onto the face instead. */}
-                                        <SubFace on photo={on.photo} photoAlt={on.photoAlt} crest={on.clubCrest} color={isHome ? tint.home : tint.away} />
+                                        <SubFace on photo={on.photo} photoAlt={on.photoAlt} crest={on.clubCrest} color={isHome ? tint.home : tint.away} num={on.num} />
                                         <Text style={[styles.subOn, end]} numberOfLines={1}>{s.on}</Text>
                                         {/* Both of these belong to the man who came
                                             on, so they sit against his name rather
@@ -2232,7 +2205,7 @@ export default function EspnMatch({ id }: { id: string }) {
                                         style={[styles.subLine, rev]}
                                         onPress={() => openPlayer(playerNav(s.off, isHome, off), isHome, off)}
                                       >
-                                        <SubFace on={false} photo={off.photo} photoAlt={off.photoAlt} crest={off.clubCrest} color={isHome ? tint.home : tint.away} />
+                                        <SubFace on={false} photo={off.photo} photoAlt={off.photoAlt} crest={off.clubCrest} color={isHome ? tint.home : tint.away} num={off.num} />
                                         <Text style={[styles.subOff, end]} numberOfLines={1}>{s.off}</Text>
                                         <Marks goals={off.goals} assists={off.assists} ownGoals={ownGoalsOf(s.off, isHome)} />
                                         {/* The man going off has a rating too, and
@@ -2566,14 +2539,6 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   coachCellAway: { justifyContent: 'flex-end' },
   coachTap: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 32 },
   // stats
-  possCard: { padding: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  possBig: { fontFamily: fonts.rowBold, fontSize: 30, lineHeight: 31 },
-  possShort: { fontSize: 12, color: t.mute, fontFamily: fonts.medium },
-  possLabel: { fontSize: 14, fontFamily: fonts.bold, letterSpacing: -0.1, color: t.text, marginBottom: 8 },
-  possBar: { width: 110, height: 8, borderRadius: 4, backgroundColor: t.surface, overflow: 'hidden', flexDirection: 'row' },
-  statTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 5 },
-  statVal: { fontFamily: fonts.rowBold, fontSize: 18, color: t.text },
-  statLabel: { fontSize: 14, color: t.sub, fontFamily: fonts.medium, flex: 1, textAlign: 'center' },
   // lineups
   predictedBar: { flexDirection: 'row', alignItems: 'flex-start', gap: 7, paddingHorizontal: 2 },
   predictedTxt: { flex: 1, color: t.sub, fontSize: 12, fontFamily: fonts.regular, lineHeight: 17 },

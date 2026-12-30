@@ -74,7 +74,7 @@ export function usePhotoChain(photo?: string, photoAlt?: string) {
 // sheet and omits it on a club fixture (see FmbPerson.clubId in data/fmb.ts). On
 // a national-team sheet the flag is the same flag on all twenty-two shirts and
 // says nothing, while the club badge is the one thing a reader wants.
-export function BenchFace({ photo, photoAlt, flag, crest, color, size = 26 }: { photo?: string; photoAlt?: string; flag?: string; crest?: string; color: string; size?: number }) {
+export function BenchFace({ photo, photoAlt, flag, crest, color, size = 26, num }: { photo?: string; photoAlt?: string; flag?: string; crest?: string; color: string; size?: number; num?: string | number }) {
   const face = usePhotoChain(photo, photoAlt);
   const show = !!face.uri;
   // With a photo, the flag is a small corner badge. Without one, the flag becomes
@@ -88,6 +88,8 @@ export function BenchFace({ photo, photoAlt, flag, crest, color, size = 26 }: { 
   // as a picture of a flag, not of a player.
   const big = size >= 48;
   const soloFlag = !show && !!badge && !big;
+  // No picture of any kind: his shirt number says more than a blank head.
+  const shirt = !show && !badge && num != null && num !== '' ? String(num) : '';
   // A flag is a rectangle, a crest is square — giving the crest a flag's 7:10 box
   // squashes every badge on an international sheet.
   // The corner badge. A crest is square; a country flag is a proper rectangle so
@@ -101,7 +103,8 @@ export function BenchFace({ photo, photoAlt, flag, crest, color, size = 26 }: { 
         // A headshot sits on a neutral backing with a thin ring in the team
         // colour, the way the big apps frame a face; the club colour behind a
         // transparent cut-out read as a coloured blob round every head.
-        backgroundColor: show ? '#E8ECF2' : big ? '#33435C' : color, opacity: show || soloFlag || big ? 1 : 0.45,
+        backgroundColor: show ? '#E8ECF2' : big || shirt ? '#33435C' : color, opacity: show || soloFlag || big || shirt ? 1 : 0.45,
+        alignItems: 'center', justifyContent: 'center',
         ...(show ? { borderWidth: Math.max(1, size / 18), borderColor: color } : null),
       }}>
         {show ? (
@@ -121,6 +124,8 @@ export function BenchFace({ photo, photoAlt, flag, crest, color, size = 26 }: { 
             style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
             contentFit="cover"
           />
+        ) : shirt ? (
+          <Text style={{ color: '#fff', fontSize: Math.round(size * 0.46), fontFamily: fonts.rowBold, fontVariant: ['tabular-nums'], includeFontPadding: false }}>{shirt}</Text>
         ) : (
           <MaterialCommunityIcons name="account" size={Math.round(size * 0.78)} color={big ? 'rgba(255,255,255,0.65)' : '#fff'} style={{ position: 'absolute', bottom: -Math.round(size * 0.1), alignSelf: 'center' }} />
         )}

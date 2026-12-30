@@ -8,9 +8,10 @@ import { leagueNavForName } from '../data/league';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackButton, UnderlineTabs, InfoRow } from './detail';
 import PageSkeleton from './PageSkeleton';
-import { Card, SectionLabel, StatBars, Avatar, BenchFace, go } from './ui';
+import MatchStats from './MatchStats';
+import { Card, SectionLabel, Avatar, BenchFace, go } from './ui';
 import Timeline from './Timeline';
-import VenueCard, { useVenue, venueNav } from './VenueCard';
+import VenueCard, { useVenue, withoutGround } from './VenueCard';
 import Pitch from './Pitch';
 import { bzzMatch, type BzzMatchView } from '../data/bzz';
 import { fmbSupplement, fmbFind, asPitch, asBench, ratingColor, type FmbSupplement } from '../data/fmb';
@@ -124,6 +125,7 @@ export default function BzzMatch({ id }: { id: string }) {
 
   const stadiumName = v?.info.find((r) => r.label === 'Stadium')?.value || faces?.venue?.name || '';
   const ground$ = useVenue(stadiumName, v?.home.name || '');
+  const matchInfo = withoutGround(v?.info || [], ground$.venue);
   const refNav = (name: string) => ({
     type: 'referee' as const,
     name,
@@ -242,12 +244,11 @@ export default function BzzMatch({ id }: { id: string }) {
                     : <Text style={styles.note}>{'No key moments yet.'}</Text>}
                 </Card>
                 ) : null}
-                {v.info.length ? (
+                {matchInfo.length ? (
                   <Card style={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 2 }}>
                     <SectionLabel style={{ marginBottom: 10 }}>Match info</SectionLabel>
-                    {v.info.map((r, i) => {
-                      const toGround = r.label === 'Stadium' && ground$.venue;
-                      return <InfoRow key={i} label={r.label} value={r.value} last={i === v.info.length - 1} chevron={!!toGround || r.label === 'Referee'} onPress={toGround ? () => go(venueNav(stadiumName, ground$.teamId)) : r.label === 'Referee' ? () => go(refNav(r.value)) : undefined} />;
+                    {matchInfo.map((r, i) => {
+                      return <InfoRow key={i} label={r.label} value={r.value} last={i === matchInfo.length - 1} chevron={r.label === 'Referee'} onPress={r.label === 'Referee' ? () => go(refNav(r.value)) : undefined} />;
                     })}
                   </Card>
                 ) : null}
@@ -256,42 +257,13 @@ export default function BzzMatch({ id }: { id: string }) {
             ) : null}
 
             {pageTab.id === 'stats' ? (
-              <View style={{ gap: 12 }}>
-                <Card style={styles.possCard}>
-                  <View style={{ alignItems: 'center' }}>
-                    <Text style={[styles.possBig, { color: t.text }]}>{v.possHome}%</Text>
-                    <Text style={styles.possShort}>{v.home.short}</Text>
-                  </View>
-                  <View style={{ alignItems: 'center' }}>
-                    <Text style={styles.possLabel}>Ball possession</Text>
-                    <View style={styles.possBar}>
-                      <View style={{ height: '100%', backgroundColor: HOME_COLOR, width: `${v.possHome}%` }} />
-                      <View style={{ height: '100%', backgroundColor: AWAY_COLOR, width: `${v.possAway}%` }} />
-                    </View>
-                  </View>
-                  <View style={{ alignItems: 'center' }}>
-                    <Text style={[styles.possBig, { color: t.text }]}>{v.possAway}%</Text>
-                    <Text style={styles.possShort}>{v.away.short}</Text>
-                  </View>
-                </Card>
-                {v.statGroups.map((grp, gi) => (
-                  <Card key={gi} style={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 16 }}>
-                    <SectionLabel style={{ marginBottom: 12 }}>{grp.title}</SectionLabel>
-                    <View style={{ gap: 13 }}>
-                      {grp.rows.map((row, ri) => (
-                        <View key={ri}>
-                          <View style={styles.statTop}>
-                            <Text style={styles.statVal}>{row.homeVal}</Text>
-                            <Text style={styles.statLabel}>{row.label}</Text>
-                            <Text style={styles.statVal}>{row.awayVal}</Text>
-                          </View>
-                          <StatBars homePct={row.homePct} awayPct={row.awayPct} homeVal={row.homeVal} awayVal={row.awayVal} homeColor={HOME_COLOR} awayColor={AWAY_COLOR} />
-                        </View>
-                      ))}
-                    </View>
-                  </Card>
-                ))}
-              </View>
+              <MatchStats
+                groups={v.statGroups}
+                possHome={v.possHome}
+                possAway={v.possAway}
+                home={{ short: v.home.short, color: HOME_COLOR }}
+                away={{ short: v.away.short, color: AWAY_COLOR }}
+              />
             ) : null}
 
                 {pageTab.id === 'lineups' ? (
@@ -435,14 +407,6 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   progressFill: { height: '100%', backgroundColor: '#7FB2FF' },
   body: { padding: 14, paddingBottom: 28 },
   note: { color: t.mute, fontSize: 13, fontFamily: fonts.regular, textAlign: 'center', paddingVertical: 16, paddingHorizontal: 20 },
-  possCard: { padding: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  possBig: { fontFamily: fonts.rowBold, fontSize: 30, lineHeight: 31 },
-  possShort: { fontSize: 12, color: t.mute, fontFamily: fonts.medium },
-  possLabel: { fontSize: 14, fontFamily: fonts.bold, letterSpacing: -0.1, color: t.text, marginBottom: 8 },
-  possBar: { width: 110, height: 8, borderRadius: 4, backgroundColor: t.surface, overflow: 'hidden', flexDirection: 'row' },
-  statTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 5 },
-  statVal: { fontFamily: fonts.rowBold, fontSize: 18, color: t.text },
-  statLabel: { fontSize: 14, color: t.sub, fontFamily: fonts.medium, flex: 1, textAlign: 'center' },
   lineHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
   lineTeam: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   lineDot: { width: 26, height: 26, borderRadius: 13 },

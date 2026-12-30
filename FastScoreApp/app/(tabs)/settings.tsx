@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useState, useRef } from 'react';
-import { View, Text, ScrollView, Switch, StyleSheet, AppState, useWindowDimensions } from 'react-native';
+import { useEffect, useMemo, useState, useRef, type ReactNode } from 'react';
+import { Alert, Linking, View, Text, ScrollView, Switch, StyleSheet, AppState, useWindowDimensions } from 'react-native';
 import Pressable from '../../components/Pressable';
 import Constants from 'expo-constants';
+import * as WebBrowser from 'expo-web-browser';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { toggle as hapticToggle } from '../../data/haptics';
 import BottomSheet from '../../components/BottomSheet';
 import { router, useLocalSearchParams, useScrollToTop } from 'expo-router';
@@ -9,6 +11,9 @@ import { Card, Separator } from '../../components/ui';
 import TabHeader from '../../components/TabHeader';
 import { StarMenu, BellIcon, GlobeIcon, ThemeIcon, ChevronRight, AlertIcon } from '../../components/icons';
 import { useStore, useTheme } from '../../store';
+import { CONTACT_EMAIL, PRIVACY_URL } from '../../data/config';
+import { reviewUrl } from '../../data/store';
+import { startTour } from '../../data/tour';
 import { ALERT_LABELS, setAlert, useAlertPrefs } from '../../data/alertprefs';
 import { useFollowedTeams } from '../../data/follows';
 import {
@@ -35,6 +40,12 @@ function usePermission(): PermissionState {
   return state;
 }
 
+type Row = {
+  key: string; label: string; icon: ReactNode; detail?: string;
+  onPress?: () => void;
+  toggle?: { on: boolean; set: (on: boolean) => void };
+};
+
 export default function Settings() {
   const tabInset = useTabBarInset();
   // A second tap on the tab you are on goes back to the top.
@@ -54,14 +65,61 @@ export default function Settings() {
   const permission = usePermission();
   const allowed = permission === 'granted';
 
-  const menu = [
+  // The store page to rate the app on; '' until a store lists it (data/store.ts).
+  const [review, setReview] = useState('');
+  useEffect(() => { let on = true; void reviewUrl().then((u) => { if (on) setReview(u); }); return () => { on = false; }; }, []);
+  const version = Constants.expoConfig?.version || '1.0.0';
+
+  const write = () => {
+    const subject = encodeURIComponent(`FastScore ${version}`);
+    // A phone with no mail account cannot open the link, so the address is said.
+    void Linking.openURL(`mailto:${CONTACT_EMAIL}?subject=${subject}`).catch(() => Alert.alert('Contact us', CONTACT_EMAIL));
+  };
+  // The tour points at Home's own controls, so Home has to be up first.
+  const tour = () => { router.navigate('/home'); setTimeout(startTour, 450); };
+
+  const menu: Row[] = [
     { key: 'fav', label: 'My favourites', detail: String(followed.length), icon: <StarMenu size={21} color={t.sub} />, onPress: () => router.push('/favorites') },
     // The count of alert types switched on — or plainly "Off" when the phone
     // itself is blocking them, since then none of the switches do anything.
     { key: 'notif', label: 'Notifications', detail: allowed ? `${alertsOn} of ${ALERT_LABELS.length}` : 'Off', icon: <BellIcon size={21} color={t.sub} strokeWidth={1.8} />, onPress: () => setAlertsOpen(true) },
     // A switch that shows its state, not a row that flips the theme blind.
-    { key: 'appearance', label: 'Dark mode', detail: '', icon: <ThemeIcon size={21} color={t.sub} />, onPress: undefined, toggle: { on: themeMode === 'dark', set: (on: boolean) => setThemeMode(on ? 'dark' : 'light') } },
+    { key: 'appearance', label: 'Dark mode', detail: '', icon: <ThemeIcon size={21} color={t.sub} />, toggle: { on: themeMode === 'dark', set: (on: boolean) => setThemeMode(on ? 'dark' : 'light') } },
   ];
+  const glyph = (name: any) => <MaterialCommunityIcons name={name} size={21} color={t.sub} />;
+  const help: Row[] = [
+    { key: 'tour', label: 'App tour', icon: glyph('compass-outline'), onPress: tour },
+    { key: 'contact', label: 'Contact us', icon: glyph('email-outline'), onPress: write },
+    ...(review ? [{ key: 'rate', label: 'Rate FastScore', icon: glyph('star-outline'), onPress: () => void Linking.openURL(review).catch(() => {}) }] : []),
+    { key: 'privacy', label: 'Privacy policy', icon: glyph('shield-check-outline'), onPress: () => void WebBrowser.openBrowserAsync(PRIVACY_URL).catch(() => {}) },
+  ];
+
+  // An off switch's track has to show on a white card, where the inset grey it
+  // used was nearly the card itself.
+  const track = { true: t.accent, false: t.dark ? '#3A4556' : '#B9C3D1' };
+
+  const group = (rows: Row[]) => (
+    <Card style={{ overflow: 'hidden' }}>
+      {rows.map((m, i) => (
+        <Pressable key={m.key} style={styles.row} onPress={m.onPress} disabled={!m.onPress} accessibilityRole={m.onPress ? 'button' : undefined}>
+          <View style={styles.icon}>{m.icon}</View>
+          <Text style={styles.label}>{m.label}</Text>
+          {m.detail ? <Text style={styles.detail} numberOfLines={1}>{m.detail}</Text> : null}
+          {m.toggle ? (
+            <Switch
+              value={m.toggle.on}
+              onValueChange={(on) => { hapticToggle(on); m.toggle!.set(on); }}
+              trackColor={track}
+              ios_backgroundColor={track.false}
+              thumbColor="#fff"
+              accessibilityLabel={m.label}
+            />
+          ) : m.onPress ? <ChevronRight size={12} color={t.mute} /> : null}
+          {i < rows.length - 1 ? <Separator inset={50} /> : null}
+        </Pressable>
+      ))}
+    </Card>
+  );
 
   // Full time is marked in near-black, which disappears on the dark sheet.
   const tint = (c: string) => (c === '#0B1626' && t.dark ? '#EEF2F8' : c);
@@ -71,26 +129,10 @@ export default function Settings() {
       <TabHeader title="Settings" />
 
       <ScrollView ref={listRef} scrollIndicatorInsets={{ bottom: tabInset }} contentContainerStyle={[styles.body, { paddingBottom: tabInset }]}>
-        <Card style={{ overflow: 'hidden' }}>
-          {menu.map((m, i) => (
-            <Pressable key={m.key} style={styles.row} onPress={m.onPress}>
-              <View style={styles.icon}>{m.icon}</View>
-              <Text style={styles.label}>{m.label}</Text>
-              {m.detail ? <Text style={styles.detail} numberOfLines={1}>{m.detail}</Text> : null}
-              {(m as any).toggle ? (
-                <Switch
-                  value={(m as any).toggle.on}
-                  onValueChange={(on) => { hapticToggle(on); (m as any).toggle.set(on); }}
-                  trackColor={{ true: t.accent, false: t.surface }}
-                  thumbColor="#fff"
-                />
-              ) : m.onPress ? <ChevronRight size={12} color={t.mute} /> : null}
-              {i < menu.length - 1 ? <Separator inset={50} /> : null}
-            </Pressable>
-          ))}
-        </Card>
+        {group(menu)}
+        {group(help)}
 
-        <Text style={styles.footer}>{`FastScore · Version ${Constants.expoConfig?.version || '1.0.0'}`}</Text>
+        <Text style={styles.footer}>{`FastScore · Version ${version}`}</Text>
       </ScrollView>
 
       <BottomSheet visible={alertsOpen} onClose={() => setAlertsOpen(false)}>
@@ -128,8 +170,10 @@ export default function Settings() {
                   <Switch
                     value={!!alerts[a.kind]}
                     onValueChange={(on) => setAlert(a.kind, on)}
-                    trackColor={{ true: t.accent, false: t.surface }}
+                    trackColor={track}
+                    ios_backgroundColor={track.false}
                     thumbColor="#fff"
+                    accessibilityLabel={a.label}
                   />
                 </View>
               ))}
