@@ -17,7 +17,7 @@
 // Nothing is synthetic. A competition FotMob does not carry gets a page saying
 // so, exactly as a player or a club does.
 
-import { FMB_DATA, ESPN_V2_BASE } from './config';
+import { FMB_DATA, ESPN_V2_BASE, ESPN_SITE_BASE } from './config';
 import { normTeam, matchScore, searchName } from './bzz';
 import { leagueTier } from './tier';
 import { colorFor, fixText, mono } from './espn';
@@ -748,6 +748,9 @@ async function espnColdLeague(name: string, country: string): Promise<LeagueView
   if (!slug) return null;
   const meta = ESPN_LEAGUE_BY_SLUG.get(slug);
   let d: any;
+  // The badge is only on the scoreboard feed; without it the page has a monogram.
+  const badge = fetch(`${ESPN_SITE_BASE}/${slug}/scoreboard?limit=1`)
+    .then((r) => r.json()).then((b) => String(b?.leagues?.[0]?.logos?.[0]?.href || '')).catch(() => '');
   try {
     const res = await fetch(`${ESPN_STANDINGS}/${slug}/standings`);
     if (!res.ok) return null;
@@ -770,10 +773,11 @@ async function espnColdLeague(name: string, country: string): Promise<LeagueView
     id: '',
     name: nm,
     country: meta?.country || country,
-    logo: '',
+    logo: await badge,
     color: colorFor(nm),
     mono: mono(nm),
-    season: String(d?.season?.year || ''),
+    // "2026/27" for a winter league, "2026" for a calendar-year one.
+    season: (/^\d{4}-\d{2}\b/.exec(String(d?.season?.displayName || ''))?.[0] || String(d?.season?.year || '')).replace('-', '/'),
     seasons: [],
     current: true,
     openable: [],
@@ -1038,6 +1042,7 @@ function espnRows(entries: any): TableRowVM[] {
     return {
       pos: val(e, 'rank') || i + 1,
       name,
+      short: fixText(String(e?.team?.shortDisplayName || '')),
       color: colorFor(name),
       played: val(e, 'gamesPlayed'),
       w: val(e, 'wins'),
@@ -1452,6 +1457,7 @@ function rowsOf(rows: any[], legend?: any): TableRowVM[] {
     return {
       pos: num(r.idx) || i + 1,
       name: fixText(String(r.name || '')),
+      short: fixText(String(r.shortName || '')),
       color: colorFor(String(r.name || '')),
       played: num(r.played),
       w: num(r.wins),

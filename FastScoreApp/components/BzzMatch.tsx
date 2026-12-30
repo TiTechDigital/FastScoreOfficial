@@ -285,7 +285,7 @@ export default function BzzMatch({ id }: { id: string }) {
                             <Text style={styles.statLabel}>{row.label}</Text>
                             <Text style={styles.statVal}>{row.awayVal}</Text>
                           </View>
-                          <StatBars homePct={row.homePct} awayPct={row.awayPct} homeColor={HOME_COLOR} awayColor={AWAY_COLOR} />
+                          <StatBars homePct={row.homePct} awayPct={row.awayPct} homeVal={row.homeVal} awayVal={row.awayVal} homeColor={HOME_COLOR} awayColor={AWAY_COLOR} />
                         </View>
                       ))}
                     </View>

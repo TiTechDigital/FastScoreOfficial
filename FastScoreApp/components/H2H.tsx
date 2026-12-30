@@ -114,7 +114,7 @@ export default function H2H({ data, home, away }: {
           <View style={styles.tallyRow}>
             <View style={styles.tallySide}>
               <TeamLogo source={home.logo ? { uri: home.logo } : undefined} name={home.name} color={home.color} label={mono(home.name)} size={34} />
-              <Text style={styles.tallyName} numberOfLines={1}>{home.name}</Text>
+              <Text style={styles.tallyName} numberOfLines={2}>{home.name}</Text>
             </View>
             <View style={styles.tallyNums}>
               <View style={styles.tallyCell}>
@@ -132,7 +132,7 @@ export default function H2H({ data, home, away }: {
             </View>
             <View style={styles.tallySide}>
               <TeamLogo source={away.logo ? { uri: away.logo } : undefined} name={away.name} color={away.color} label={mono(away.name)} size={34} />
-              <Text style={styles.tallyName} numberOfLines={1}>{away.name}</Text>
+              <Text style={styles.tallyName} numberOfLines={2}>{away.name}</Text>
             </View>
           </View>
           <View style={styles.bar}>
@@ -152,7 +152,7 @@ export default function H2H({ data, home, away }: {
 }
 
 const makeStyles = (t: Theme) => StyleSheet.create({
-  tallyRow: { flexDirection: 'row', alignItems: 'center' },
+  tallyRow: { flexDirection: 'row', alignItems: 'flex-start' },
   tallySide: { width: 76, alignItems: 'center', gap: 6 },
   tallyName: { fontSize: 12, color: t.sub, fontFamily: fonts.semibold, textAlign: 'center' },
   tallyNums: { flex: 1, flexDirection: 'row' },

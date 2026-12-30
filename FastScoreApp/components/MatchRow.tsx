@@ -185,7 +185,6 @@ function MatchRow({ nav, timeLabel, live, kickoff, homeName, homeColor, homeScor
         {/* How it ended, under the FT: a shootout or extra time. */}
         {fin.sub ? <Text style={[styles.timeSub, { color: t.mute }]}>{fin.sub}</Text> : null}
       </View>
-      <View style={[styles.vRule, { backgroundColor: t.divider }]} />
 
       <View style={styles.teams}>
         <View style={styles.teamLine}>
@@ -244,10 +243,9 @@ function MatchRow({ nav, timeLabel, live, kickoff, homeName, homeColor, homeScor
         </View>
       </View>
 
-      <View style={[styles.vRule, { backgroundColor: t.divider }]} />
       {/* The star is the entire opt-in for notifications: a starred match sends
           its goals and its final score, an unstarred one sends nothing. At the
-          far edge, behind its own divider and with a full-height target, so
+          far edge with a full-height target of its own, so
           starring never opens the match by accident. */}
       <Pressable
         onPress={() => {
@@ -294,12 +292,10 @@ const styles = StyleSheet.create({
   timeCol: { width: 48, alignItems: 'center', justifyContent: 'center' },
   time: { fontSize: 13, lineHeight: 16, includeFontPadding: false, textAlign: 'center', fontVariant: ['tabular-nums'] },
   timeSub: { fontSize: 10, lineHeight: 11, fontFamily: fonts.rowBold, marginTop: 1, includeFontPadding: false },
-  // The thin column rules that give the row its structure: time | match | star.
-  vRule: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch', marginVertical: 4 },
   star: { width: 46, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', marginVertical: -10 },
   // Inset to where the clubs start, the way native lists draw it.
-  sep: { position: 'absolute', left: 54, right: 0, bottom: 0, height: StyleSheet.hairlineWidth },
-  teams: { flex: 1, gap: 7, paddingLeft: 12, paddingRight: 12 },
+  sep: { position: 'absolute', left: 62, right: 0, bottom: 0, height: StyleSheet.hairlineWidth },
+  teams: { flex: 1, gap: 7, paddingLeft: 8, paddingRight: 4 },
   teamLine: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   dot: { width: 16, height: 16, borderRadius: 8 },
   nameWrap: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 5, minWidth: 0 },

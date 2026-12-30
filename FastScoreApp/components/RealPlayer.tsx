@@ -603,6 +603,7 @@ export default function RealPlayer({ view: p }: { view: PlayerView }) {
                   label={p.teamName.slice(0, 3).toUpperCase()}
                   size={20}
                   fontSize={7}
+                  onDark
                 />
                 <Text style={styles.teamName} numberOfLines={1}>{p.teamName}</Text>
                 {p.shirt ? <Text style={styles.num}>· #{p.shirt}</Text> : null}

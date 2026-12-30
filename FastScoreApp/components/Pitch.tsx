@@ -101,8 +101,8 @@ const Player = memo(function Player({ p, color, box, league, onTap }: { p: P; co
           // No headshot: the shirt, in the team's colour, with the number on it —
           // what the big apps draw instead of an empty disc.
           <View style={styles.jersey}>
-            <MaterialCommunityIcons name="tshirt-crew" size={40} color={color} style={styles.jerseyShape} />
-            <MaterialCommunityIcons name="tshirt-crew-outline" size={40} color="rgba(255,255,255,0.85)" style={styles.jerseyShape} />
+            <MaterialCommunityIcons name="tshirt-crew" size={41} color="rgba(255,255,255,0.9)" style={styles.jerseyTrim} />
+            <MaterialCommunityIcons name="tshirt-crew" size={37} color={color} style={styles.jerseyShape} />
             <Text style={[styles.jerseyNum, { color: inkOn(color) }]}>{p.num}</Text>
           </View>
         )}
@@ -224,7 +224,10 @@ const styles = StyleSheet.create({
   // player with a photo — the shirt number sitting exactly where the boot should
   // be. Nothing else occupies the middle of the bottom edge.
   jersey: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
-  jerseyShape: { position: 'absolute', top: -2, left: -2 },
+  // The shirt laid on a slightly larger white one: a thin even trim, and the
+  // whole chest left clear for a two-digit number.
+  jerseyTrim: { position: 'absolute', top: -2.5, left: -2.5 },
+  jerseyShape: { position: 'absolute', top: -0.5, left: -0.5 },
   jerseyNum: { fontFamily: fonts.rowBold, fontSize: 13, marginTop: 3, fontVariant: ['tabular-nums'], includeFontPadding: false },
   pNum: { fontFamily: fonts.rowMedium, color: 'rgba(255,255,255,0.7)' },
   // One corner each, nothing overlapping anything: goal top-left, rating

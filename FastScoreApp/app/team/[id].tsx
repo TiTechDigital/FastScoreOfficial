@@ -326,7 +326,7 @@ export default function TeamScreen() {
       </View>
       <View style={styles.idRow}>
         <View style={styles.crest}>
-          <TeamLogo source={{ uri: view.crest }} name={view.name} color={view.color} label={view.mono} size={64} fontSize={16} />
+          <TeamLogo source={{ uri: view.crest }} name={view.name} color={view.color} label={view.mono} size={64} fontSize={16} onDark />
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={styles.name} numberOfLines={2}>{view.name}</Text>

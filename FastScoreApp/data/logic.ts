@@ -163,6 +163,8 @@ export type TableRowVM = {
   // zone the colour stands for ("Champions League", "Relegation"), which is what
   // the table's legend is built from. The synthetic tables leave them unset.
   logo?: string; zoneLabel?: string;
+  /** The feed's own short form ("Man City"), for a column the full name will not fit. */
+  short?: string;
 };
 export function tableRows(compId: string, highlightIds?: string[]): TableRowVM[] {
   const rows = TABLES[compId] || [];

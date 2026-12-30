@@ -302,7 +302,7 @@ export default function MatchScreen() {
                           <Text style={styles.statLabel}>{row.label}</Text>
                           <Text style={styles.statVal}>{row.awayVal}</Text>
                         </View>
-                        <StatBars homePct={row.homePct} awayPct={row.awayPct} homeColor={v.homeColor} awayColor={v.awayColor} />
+                        <StatBars homePct={row.homePct} awayPct={row.awayPct} homeVal={row.homeVal} awayVal={row.awayVal} homeColor={v.homeColor} awayColor={v.awayColor} />
                       </View>
                     ))}
                   </View>

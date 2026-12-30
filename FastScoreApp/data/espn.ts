@@ -97,6 +97,13 @@ const hex = (c?: string) => {
   const l = h.toLowerCase();
   return l === '#ffffff' || l === '#000000' ? GENERIC : h;
 };
+// A club's colour: its first, or its second when the first is plain white or
+// black — Leeds are yellow on a chart, Spurs are navy.
+const kit = (team: any) => {
+  const first = hex(team?.color);
+  return first === GENERIC ? hex(team?.alternateColor) : first;
+};
+const playsInWhite = (team: any) => /^#?ffffff$/i.test(String(team?.color || ''));
 // A three-letter code for a team, the way score apps abbreviate: one word gives
 // its first three letters (England → ENG, Arsenal → ARS), two give the first
 // letter and the next word's first two (Manchester United → MUN, Real Madrid →
@@ -189,8 +196,8 @@ export function espnRow(ev: any, league: string) {
     // sources agree on the minute long before they agree on a club's name.
     kickoff: String(comp.date || ''),
     timeLabel: s.label, live: s.live,
-    homeName: name(home), homeColor: hex(home?.team?.color), homeShort: home?.team?.abbreviation || mono(name(home)), homeLogo: logo(home),
-    awayName: name(away), awayColor: hex(away?.team?.color), awayShort: away?.team?.abbreviation || mono(name(away)), awayLogo: logo(away),
+    homeName: name(home), homeColor: kit(home?.team), homeShort: home?.team?.abbreviation || mono(name(home)), homeLogo: logo(home),
+    awayName: name(away), awayColor: kit(away?.team), awayShort: away?.team?.abbreviation || mono(name(away)), awayLogo: logo(away),
     homeScore: score(home), awayScore: score(away),
     homeRedCards: reds(home), awayRedCards: reds(away),
     // A shootout is how the tie ended. Without it the row reads "PEN 0 - 0" and
@@ -263,6 +270,16 @@ function tieOutcome(
 // one its CDN files are named after — so an ESPN or Flashscore section gets its
 // badge from FotMob when the merge pairs them (fillSectionGaps in data/day.ts),
 // and falls back to the coloured monogram when nobody has one.
+// The big competitions' badges by FotMob league id. Asked for outright because
+// FotMob publishes a dark-background version of each, and the badge these
+// sections otherwise inherit (Flashscore's) has none: the Premier League's is
+// dark purple, invisible on a dark page.
+const FMB_BADGE: Record<string, number> = {
+  'eng.1': 47, 'eng.2': 48, 'esp.1': 87, 'ger.1': 54, 'ita.1': 55, 'fra.1': 53,
+  'ned.1': 57, 'por.1': 61, 'uefa.champions': 42, 'uefa.europa': 73,
+};
+const fmbBadge = (id: number) => `https://images.fotmob.com/image_resources/logo/leaguelogo/${id}.png`;
+
 export type Sec = { name: string; country: string; mono: string; color: string; logo?: string; nav: Nav; rank: number; matches: ReturnType<typeof espnRow>[] };
 
 const SECTION_COLORS = ['#123B73', '#0E7C86', '#8E1B45', '#1D3A6E', '#6E1638', '#1F8C4D', '#B0332C', '#54318C'];
@@ -327,6 +344,7 @@ function sectionsFrom(events: any[], filter?: (ev: any) => boolean): Sec[] {
     const name = g.division ? `${base} - ${g.division}` : base;
     return {
       name, country: g.meta?.country || '', mono: mono(base), color: colorFor(key),
+      logo: FMB_BADGE[g.meta?.slug || ''] ? fmbBadge(FMB_BADGE[g.meta?.slug || '']) : undefined,
       // Named, not identified: ESPN's league ids are its own and the competition
       // page is keyed on FotMob's, so the nav carries the name and the country
       // and data/league.ts resolves it once. The country is part of it because
@@ -450,8 +468,8 @@ export type EspnMatchView = {
    */
   clock: number;
   kickoff: string; // ISO — used to join against other providers
-  home: { name: string; short: string; color: string; logo?: string; score: string; form?: string };
-  away: { name: string; short: string; color: string; logo?: string; score: string; form?: string };
+  home: { name: string; short: string; color: string; logo?: string; score: string; form?: string; white?: boolean };
+  away: { name: string; short: string; color: string; logo?: string; score: string; form?: string; white?: boolean };
   homeScorers: string[]; awayScorers: string[];
   timeline: TimelineRow[];
   commentary: EspnCommentary[];
@@ -1022,6 +1040,7 @@ function tableFrom(
     return {
       pos: parseInt(val(e, 'rank'), 10) || i + 1,
       name,
+      short: fixText(e.team?.shortDisplayName || ''),
       // ESPN tags qualification/relegation places on the entry itself, which is
       // accurate per competition — far better than assuming top 4 / bottom 3.
       color: colors[String(e.team?.id)] || hex(e.team?.color),
@@ -1058,8 +1077,8 @@ export function espnMatchView(
   const s = statusOf(comp);
   const homeName = fixText(homeC?.team?.displayName || homeC?.team?.name);
   const awayName = fixText(awayC?.team?.displayName || awayC?.team?.name);
-  const homeColor = hex(homeC?.team?.color);
-  const awayColor = hex(awayC?.team?.color);
+  const homeColor = kit(homeC?.team);
+  const awayColor = kit(awayC?.team);
   const logoOf = (c: any) => c?.team?.logos?.[0]?.href || c?.team?.logo;
 
   const keyEvents: any[] = sum?.keyEvents || [];
@@ -1143,8 +1162,8 @@ export function espnMatchView(
     round: fixText(sum?.header?.season?.name || comp.notes?.[0]?.headline || ''),
     live: s.live, statusLabel: s.label, state: s.state, progress, minute,
     kickoff: comp.date || '',
-    home: { name: homeName, short: homeC?.team?.abbreviation || mono(homeName), color: homeColor, logo: logoOf(homeC), score: String(homeC?.score ?? '0'), form: homeC?.form },
-    away: { name: awayName, short: awayC?.team?.abbreviation || mono(awayName), color: awayColor, logo: logoOf(awayC), score: String(awayC?.score ?? '0'), form: awayC?.form },
+    home: { name: homeName, short: homeC?.team?.abbreviation || mono(homeName), color: homeColor, logo: logoOf(homeC), score: String(homeC?.score ?? '0'), form: homeC?.form, white: playsInWhite(homeC?.team) },
+    away: { name: awayName, short: awayC?.team?.abbreviation || mono(awayName), color: awayColor, logo: logoOf(awayC), score: String(awayC?.score ?? '0'), form: awayC?.form, white: playsInWhite(awayC?.team) },
     homeScorers: scorers(true), awayScorers: scorers(false),
     timeline, commentary,
     statGroups: st.groups, possHome: st.possHome, possAway: st.possAway, hasStats: st.groups.length > 0,

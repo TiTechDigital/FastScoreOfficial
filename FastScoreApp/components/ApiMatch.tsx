@@ -136,7 +136,7 @@ export default function ApiMatch({ id }: { id: number | string }) {
                           <Text style={styles.statLabel}>{row.label}</Text>
                           <Text style={styles.statVal}>{row.awayVal}</Text>
                         </View>
-                        <StatBars homePct={row.homePct} awayPct={row.awayPct} homeColor={hc} awayColor={ac} />
+                        <StatBars homePct={row.homePct} awayPct={row.awayPct} homeVal={row.homeVal} awayVal={row.awayVal} homeColor={hc} awayColor={ac} />
                       </View>
                     ))}
                   </View>

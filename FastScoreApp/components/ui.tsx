@@ -5,6 +5,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import Pressable from './Pressable';
 import { router } from 'expo-router';
 import { colors, fonts, radius } from '../theme';
+import { darkBadge, noDarkBadge } from '../data/look';
 import { useTheme } from '../store';
 import { toHref, Nav } from '../data/nav';
 import { warmProfile } from '../data/player';
@@ -159,19 +160,22 @@ export function CompMono({ size = 24, radius = 7, color, label, fontSize }: { si
 // sections have a logo URL at all (see Sec in data/espn.ts) and a URL is not a
 // promise that the file exists, so a failed load falls back to exactly what this
 // header used to draw rather than leaving a hole.
-export function CompCrest({ size = 24, radius = 7, color, label, logo, fontSize }: {
-  size?: number; radius?: number; color: string; label: string; logo?: string; fontSize?: number;
+export function CompCrest({ size = 24, radius = 7, color, label, logo, fontSize, onDark }: {
+  size?: number; radius?: number; color: string; label: string; logo?: string; fontSize?: number; onDark?: boolean;
 }) {
+  const t = useTheme();
   const [broken, setBroken] = useState(false);
+  const [, redraw] = useState(0);
   useEffect(() => { setBroken(false); }, [logo]);
   if (!logo || broken) return <CompMono size={size} radius={radius} color={color} label={label} fontSize={fontSize} />;
+  const night = onDark || t.dark ? darkBadge(logo) : '';
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
       <Image
-        source={{ uri: logo }}
+        source={{ uri: night || logo }}
         style={{ width: size, height: size }}
             contentFit="contain"
-        onError={() => setBroken(true)}
+        onError={() => { if (night) { noDarkBadge(night); redraw((n) => n + 1); } else setBroken(true); }}
       />
     </View>
   );
@@ -308,17 +312,20 @@ export function RatingChip({ value, bg, fontSize = 11, potm }: { value: string; 
 }
 
 // Two mirrored stat bars (home fills right→left, away fills left→right).
-export function StatBars({ homePct, awayPct, homeColor, awayColor }: { homePct: number; awayPct: number; homeColor: string; awayColor: string }) {
+export function StatBars({ homePct, awayPct, homeVal, awayVal, homeColor, awayColor }: { homePct: number; awayPct: number; homeVal?: any; awayVal?: any; homeColor: string; awayColor: string }) {
+  // Nothing happened, nothing drawn: the feeds floor a share at 5% (and call
+  // 0–0 an even split), which filled in a bar for a side with none.
+  const none = (x: any) => parseFloat(String(x)) === 0;
   // The empty track in the theme's inset colour — a fixed light grey drew
   // bright bars across every row of the Stats tab on the dark theme.
   const t = useTheme();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
       <View style={{ flex: 1, height: 5, borderRadius: 3, backgroundColor: t.surface, overflow: 'hidden', flexDirection: 'row', justifyContent: 'flex-end' }}>
-        <View style={{ height: '100%', borderRadius: 3, backgroundColor: homeColor, width: `${homePct}%` }} />
+        <View style={{ height: '100%', borderRadius: 3, backgroundColor: homeColor, width: `${none(homeVal) ? 0 : homePct}%` }} />
       </View>
       <View style={{ flex: 1, height: 5, borderRadius: 3, backgroundColor: t.surface, overflow: 'hidden' }}>
-        <View style={{ height: '100%', borderRadius: 3, backgroundColor: awayColor, width: `${awayPct}%` }} />
+        <View style={{ height: '100%', borderRadius: 3, backgroundColor: awayColor, width: `${none(awayVal) ? 0 : awayPct}%` }} />
       </View>
     </View>
   );

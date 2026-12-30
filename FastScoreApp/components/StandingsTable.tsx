@@ -35,6 +35,10 @@ function legendFrom(rows: TableRowVM[], colors = zoneColorsOf(rows)) {
 const zoneColorsOf = (rows: TableRowVM[]) =>
   tableZoneColors([...rows].sort((a, b) => (a.pos || 999) - (b.pos || 999)).filter((r) => zoned(r) && r.zoneLabel).map((r) => r.zoneLabel as string));
 
+// The full name where it fits beside six columns of figures, the feed's own
+// short form where it would only be cut off ("Manchester …" is two clubs).
+const fit = (r: TableRowVM) => (r.name.length > 14 && r.short ? r.short : r.name);
+
 const zoned = (r: TableRowVM) => !!r.zone && r.zone !== 'transparent';
 // White on a dark zone colour, near-black on a light one.
 const inkOn = (hex: string) => {
@@ -136,7 +140,7 @@ export default function StandingsTable({ rows, legend = true, pressable = true, 
             </View>
             <View style={styles.teamCell}> 
               <TeamLogo source={r.logo ? { uri: r.logo } : undefined} name={r.name} color={r.color} label={mono(r.name)} size={20} fontSize={7} />
-              <Text style={[styles.teamName, { color: t.text }]} numberOfLines={1}>{r.name}</Text> 
+              <Text style={[styles.teamName, { color: t.text }]} numberOfLines={1}>{fit(r)}</Text> 
               {/* A dot beside the name is the whole marker — this club's match is
                   being played, which is why its row may not match the published
                   table. */}

@@ -267,7 +267,7 @@ export default function CompetitionScreen() {
         <BackButton />
       </View>
       <View style={styles.idRow}>
-        <CompCrest size={54} radius={12} color={view.color} label={view.mono} logo={view.logo} fontSize={14} />
+        <CompCrest size={54} radius={12} color={view.color} label={view.mono} logo={view.logo} fontSize={14} onDark />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={styles.name} numberOfLines={2}>{view.name}</Text>
           <View style={styles.subRow}>{view.country ? <CountryFlag country={view.country} width={15} /> : null}<Text style={[styles.sub, { marginTop: 0 }]} numberOfLines={1}>{view.country}</Text></View>
@@ -605,7 +605,7 @@ export default function CompetitionScreen() {
           with one tab reads as the limit of what is published rather than as a
           page that failed to load. */}
       {view.tableOnly ? (
-        <Text style={styles.seasonNote}>{`Only the final table is available for ${view.season}.`}</Text>
+        <Text style={styles.seasonNote}>{view.current ? 'Only the table is available for this competition right now.' : `Only the final table is available for ${view.season}.`}</Text>
       ) : null}
       {groupsShown.length ? (
         groupsShown.map((g) => (

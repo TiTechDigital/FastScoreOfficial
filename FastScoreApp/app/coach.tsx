@@ -102,7 +102,7 @@ export default function CoachScreen() {
           </View>
           {c.team ? (
             <Pressable style={styles.teamChip} onPress={() => go({ type: 'team', id: `fmb:${c.team!.id}` })}>
-              <TeamLogo source={{ uri: c.team.crest }} name={c.team.name} color={teamColor} label={c.team.name.slice(0, 3).toUpperCase()} size={22} fontSize={7} />
+              <TeamLogo source={{ uri: c.team.crest }} name={c.team.name} color={teamColor} label={c.team.name.slice(0, 3).toUpperCase()} size={22} fontSize={7} onDark />
               <Text style={styles.teamChipTxt} numberOfLines={1}>{c.team.name}</Text>
               {c.since ? <Text style={styles.teamChipSub}>since {monthYear(new Date(c.since))}</Text> : null}
               <MaterialCommunityIcons name="chevron-right" size={16} color="rgba(255,255,255,0.7)" />

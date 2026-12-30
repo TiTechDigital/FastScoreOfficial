@@ -50,6 +50,7 @@ import { toggle as hapticToggle } from '../data/haptics';
 import type { Sec } from '../data/espn';
 import type { Nav } from '../data/nav';
 import type { TableRowVM, TimelineRow } from '../data/logic';
+import { sideColors } from '../data/look';
 import { useTheme } from '../store';
 import { fonts } from '../theme';
 import type { Theme } from '../theme/theme';
@@ -1206,6 +1207,12 @@ export default function EspnMatch({ id }: { id: string }) {
   // or a previous launch (the memo is on disk). See crestFor() in data/day.ts.
   const crestOf = (side: { name: string; logo?: string }) => side.logo || crestFor(side.name);
 
+  // The two clubs' colours as every bar, shirt and chart on this page wears them.
+  const tint = sideColors(v.home.color, v.away.color, t.card, { home: v.home.white, away: v.away.white });
+  // ESPN names a season after its league ("2026-27 English Premier League"), and
+  // the league is already the line above.
+  const roundLine = v.round.replace(v.leagueName, '').replace(/\b(\d{4})-(\d{2})\b/, '$1/$2').trim();
+
   if (v.commentary.length) commentaryCache.current = v.commentary;
   const commentary = v.commentary.length ? v.commentary : commentaryCache.current;
 
@@ -1813,7 +1820,7 @@ export default function EspnMatch({ id }: { id: string }) {
             hitSlop={{ top: 8, bottom: 8, left: 4, right: 8 }}
           >
             <Text style={styles.compName}>{v.leagueName}</Text>
-            <Text style={styles.compMeta}>{[v.leagueCountry, v.round].filter(Boolean).join(' · ')}</Text>
+            <Text style={styles.compMeta}>{[v.leagueCountry, roundLine].filter(Boolean).join(' · ')}</Text>
           </Pressable>
           {/* Same star as the list row, same effect: goals and the final score
               are notified for this match and no other. */}
@@ -1999,8 +2006,8 @@ export default function EspnMatch({ id }: { id: string }) {
                 {momentum.points.length ? (
                   <Momentum
                     series={momentum}
-                    home={{ short: v.home.short, color: v.home.color }}
-                    away={{ short: v.away.short, color: v.away.color }}
+                    home={{ short: v.home.short, color: tint.home }}
+                    away={{ short: v.away.short, color: tint.away }}
                     goals={momentumGoals}
                     liveMinute={v.live ? v.minute : null}
                   />
@@ -2037,8 +2044,8 @@ export default function EspnMatch({ id }: { id: string }) {
                   <View style={{ alignItems: 'center' }}>
                     <Text style={styles.possLabel}>Ball possession</Text>
                     <View style={styles.possBar}>
-                      <View style={{ height: '100%', backgroundColor: v.home.color, width: `${v.possHome}%` }} />
-                      <View style={{ height: '100%', backgroundColor: v.away.color, width: `${v.possAway}%` }} />
+                      <View style={{ height: '100%', backgroundColor: tint.home, width: `${v.possHome}%` }} />
+                      <View style={{ height: '100%', backgroundColor: tint.away, width: `${v.possAway}%` }} />
                     </View>
                   </View>
                   <View style={{ alignItems: 'center' }}>
@@ -2052,8 +2059,8 @@ export default function EspnMatch({ id }: { id: string }) {
                 {faces?.shots && faces.shots.length ? (
                   <ShotMap
                     shots={faces.shots}
-                    home={{ short: v.home.short, color: v.home.color }}
-                    away={{ short: v.away.short, color: v.away.color }}
+                    home={{ short: v.home.short, color: tint.home }}
+                    away={{ short: v.away.short, color: tint.away }}
                   />
                 ) : null}
                 {v.statGroups.map((grp, gi) => (
@@ -2067,7 +2074,7 @@ export default function EspnMatch({ id }: { id: string }) {
                             <Text style={styles.statLabel}>{row.label}</Text>
                             <Text style={styles.statVal}>{row.awayVal}</Text>
                           </View>
-                          <StatBars homePct={row.homePct} awayPct={row.awayPct} homeColor={v.home.color} awayColor={v.away.color} />
+                          <StatBars homePct={row.homePct} awayPct={row.awayPct} homeVal={row.homeVal} awayVal={row.awayVal} homeColor={tint.home} awayColor={tint.away} />
                         </View>
                       ))}
                     </View>
@@ -2120,7 +2127,7 @@ export default function EspnMatch({ id }: { id: string }) {
                       </View>
                     </View>
                   </View>
-                  <Pitch home={homeXI as any} away={awayXI as any} homeColor={v.home.color} awayColor={v.away.color} league={v.leagueName} onPlayer={(p: any, isHome) => openPlayer(p.nav, isHome, p)} />
+                  <Pitch home={homeXI as any} away={awayXI as any} homeColor={tint.home} awayColor={tint.away} league={v.leagueName} onPlayer={(p: any, isHome) => openPlayer(p.nav, isHome, p)} />
                 </Card>
                 ) : null}
 
@@ -2450,8 +2457,8 @@ export default function EspnMatch({ id }: { id: string }) {
                 {pageTab.id === 'h2h' && h2h?.overall ? (
                   <H2H
                     data={h2h}
-                    home={{ name: v.home.name, logo: v.home.logo, color: v.home.color }}
-                    away={{ name: v.away.name, logo: v.away.logo, color: v.away.color }}
+                    home={{ name: v.home.name, logo: v.home.logo, color: tint.home }}
+                    away={{ name: v.away.name, logo: v.away.logo, color: tint.away }}
                   />
                 ) : null}
           </Animated.ScrollView>

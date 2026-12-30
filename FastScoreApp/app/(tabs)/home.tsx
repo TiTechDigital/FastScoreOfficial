@@ -483,8 +483,9 @@ export function MatchesScreen({ liveOnly = false }: { liveOnly?: boolean }) {
           coming — the list below is already scrollable while it does. */}
       <View style={styles.countBar}>
         <Text style={styles.countTxt}>
-          {countText}
-          {liveCount ? <Text style={styles.countLive}>{`  ·  ${liveCount} live`}</Text> : null}
+          {/* On the Live tab every row is live: one count, said once. */}
+          {liveOnly && total ? <Text style={styles.countLive}>{`${total.toLocaleString()} ${total === 1 ? 'match' : 'matches'} live now`}</Text> : countText}
+          {liveCount && !liveOnly ? <Text style={styles.countLive}>{`  ·  ${liveCount} live`}</Text> : null}
         </Text>
         {stillLoading ? (
           <View style={styles.countMore} accessibilityLabel="Loading more matches">
